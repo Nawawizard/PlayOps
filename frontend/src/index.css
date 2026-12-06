@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Manrope Variable", "Manrope", ui-sans-serif, system-ui, sans-serif;
+  /* Electric blue accent */
+  --color-brand-50: #eff5ff;
+  --color-brand-100: #dbe8ff;
+  --color-brand-200: #bfd5ff;
+  --color-brand-300: #93b8ff;
+  --color-brand-400: #608fff;
+  --color-brand-500: #3b6bff;
+  --color-brand-600: #1f4ff5;
+  --color-brand-700: #1d3fe0;
+  --color-brand-800: #1e35b5;
+  --color-brand-900: #1e338e;
+}
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-slate-50 text-slate-800 antialiased; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand-500; }
+}
+
+@layer components {
+  .input {
+    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-xs
+      placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 focus:outline-none
+      disabled:bg-slate-100 disabled:text-slate-500;
+  }
+  .label { @apply mb-1 block text-xs font-semibold tracking-wide text-slate-600; }
+  .card { @apply rounded-xl border border-slate-200 bg-white shadow-xs; }
+  .th { @apply px-3 py-2.5 text-left text-xs font-semibold text-slate-500 whitespace-nowrap; }
+  .td { @apply px-3 py-2.5 align-top text-sm; }
+}
