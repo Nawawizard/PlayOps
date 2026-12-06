@@ -1,0 +1,87 @@
+name: deploy-production
+
+# Manual, protected promotion of an image tag that is already running on staging.
+# Configure Settings > Environments > production with REQUIRED REVIEWERS and restrict it to the
+# main branch. Secrets live only in that environment:
+#   secrets: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS
+#   vars:    PUBLIC_URL
+# deploy.sh takes a verified database backup before migrating. Production is only smoke-tested
+# read-only — test data is never written to the production database.
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Image tag to promote (12-char commit SHA already verified on staging)"
+        required: true
+      confirm:
+        description: 'Type "deploy production" to confirm'
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.PUBLIC_URL }}
+    steps:
+      - name: Validate inputs
+        env:
+          TAG: ${{ inputs.image_tag }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          [ "$CONFIRM" = "deploy production" ] || { echo "::error::Confirmation text mismatch"; exit 1; }
+          [[ "$TAG" =~ ^[0-9a-f]{12}$ ]] || { echo "::error::image_tag must be a 12-char commit SHA"; exit 1; }
+      - uses: actions/checkout@v4
+      - name: Check environment configuration
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          URL: ${{ vars.PUBLIC_URL }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$URL" ]; then
+            echo "::error::production environment is not configured. Nothing was deployed."
+            exit 1
+          fi
+      - name: Images exist in registry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.image_tag }}
+        run: |
+          REG="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          docker manifest inspect "$REG/playops-api:$TAG" >/dev/null
+          docker manifest inspect "$REG/playops-web:$TAG" >/dev/null
+      - name: Configure SSH
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+      - name: Upload deploy bundle
+        env:
+          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+        run: |
+          ssh -i ~/.ssh/id_deploy "$TARGET" 'mkdir -p /opt/playops/scripts'
+          scp -i ~/.ssh/id_deploy deploy/docker-compose.prod.yml "$TARGET":/opt/playops/
+          scp -i ~/.ssh/id_deploy deploy/scripts/*.sh "$TARGET":/opt/playops/scripts/
+      - name: Backup, migrate and roll out
+        env:
+          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+          TAG: ${{ inputs.image_tag }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REG="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$GHCR_TOKEN" | ssh -i ~/.ssh/id_deploy "$TARGET" "docker login ghcr.io -u '${{ github.actor }}' --password-stdin >/dev/null"
+          ssh -i ~/.ssh/id_deploy "$TARGET" "chmod +x /opt/playops/scripts/*.sh && PLAYOPS_REGISTRY='$REG' /opt/playops/scripts/deploy.sh '$TAG'"
+      - name: Verify public URL (read-only)
+        run: python3 scripts/smoke_test.py --base "${{ vars.PUBLIC_URL }}"

@@ -151,3 +151,26 @@ def test_master_data_crud_and_system_status_protection(client, f):
     r = client.post("/api/v1/master/statuses", headers=h, json={"module": "task", "code": "review", "name": "Review",
                                                                  "category": "in_progress"})
     assert r.status_code == 201
+
+
+def test_cors_origins_env_parsing(monkeypatch):
+    from app.core.config import Settings
+
+    monkeypatch.setenv("PLAYOPS_CORS_ORIGINS", "http://a.test, http://b.test")
+    assert Settings().cors_origins == ["http://a.test", "http://b.test"]
+    monkeypatch.setenv("PLAYOPS_CORS_ORIGINS", '["http://c.test"]')
+    assert Settings().cors_origins == ["http://c.test"]
+
+
+def test_temporary_password_only_unlocks_password_change(client, f):
+    u = f.user("supervisor", password="temp-pass-123")
+    u.must_change_password = True
+    h = f.headers(u)
+    blocked = client.get("/api/v1/tasks", headers=h)
+    assert blocked.status_code == 403
+    assert blocked.json()["detail"]["code"] == "password_change_required"
+    assert client.get("/api/v1/auth/me", headers=h).status_code == 200
+    r = client.post("/api/v1/auth/change-password", headers=h,
+                    json={"current_password": "temp-pass-123", "new_password": "brand-new-pass-456"})
+    assert r.status_code == 200, r.text
+    assert client.get("/api/v1/tasks", headers=h).status_code == 200

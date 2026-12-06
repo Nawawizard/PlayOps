@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from urllib.parse import unquote
 
 import jwt
-from fastapi import Depends, Request
+from fastapi import Depends, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -63,6 +63,9 @@ def authenticate_token(db: Session, token: str) -> User:
     return user
 
 
+PASSWORD_CHANGE_ALLOWED = ("/auth/me", "/auth/change-password", "/auth/logout")
+
+
 def get_current_user(
     request: Request,
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
@@ -73,6 +76,9 @@ def get_current_user(
     user = authenticate_token(db, creds.credentials)
     get_context().user_id = user.id
     request.state.user = user
+    if user.must_change_password and not request.url.path.endswith(PASSWORD_CHANGE_ALLOWED):
+        # Temporary passwords (new account / admin reset) only unlock the change-password flow.
+        raise AppError(status.HTTP_403_FORBIDDEN, "Ganti password sementara Anda terlebih dahulu", "password_change_required")
     return user
 
 

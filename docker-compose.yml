@@ -1,0 +1,43 @@
+# Local development / demo stack. NOT a production deployment.
+# Usage:
+#   cp backend/.env.example backend/.env    # optional, compose sets dev defaults below
+#   docker compose up -d --build
+#   docker compose run --rm api alembic upgrade head
+#   docker compose run --rm api python -m app.cli bootstrap
+#   docker compose run --rm -e PLAYOPS_ADMIN_PASSWORD=... api python -m app.cli create-admin --email you@example.com --name "Nama"
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: playops
+      POSTGRES_USER: playops
+      POSTGRES_PASSWORD: playops   # dev-only credential
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U playops"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    environment:
+      PLAYOPS_ENV: development
+      PLAYOPS_DATABASE_URL: postgresql+psycopg://playops:playops@db:5432/playops
+      PLAYOPS_CORS_ORIGINS: http://localhost:8080,http://localhost:5173
+      PLAYOPS_STORAGE_LOCAL_PATH: /app/storage
+    volumes: [uploads:/app/storage]
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["8000:8000"]
+
+  web:
+    build: ./frontend
+    environment:
+      API_UPSTREAM: http://api:8000
+    depends_on: [api]
+    ports: ["8080:80"]
+
+volumes:
+  pgdata:
+  uploads:

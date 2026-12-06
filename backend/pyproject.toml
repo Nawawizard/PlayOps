@@ -34,6 +34,10 @@ extend-exclude = ["alembic/versions"]
 select = ["E", "F", "I", "B", "UP", "SIM"]
 ignore = ["B008", "E501", "UP046", "SIM102"]
 
+[tool.ruff.lint.isort]
+known-third-party = ["alembic"]
+known-first-party = ["app"]
+
 [tool.mypy]
 python_version = "3.12"
 ignore_missing_imports = true

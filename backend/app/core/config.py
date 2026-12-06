@@ -4,11 +4,12 @@ Secrets are never committed: every value below is provided by the hosting
 environment (or a local, git-ignored .env file during development).
 """
 
+import json
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 INSECURE_DEV_SECRET = "dev-insecure-secret-change-me-0123456789abcdef"
 
@@ -22,7 +23,7 @@ class Settings(BaseSettings):
     secret_key: str = INSECURE_DEV_SECRET
     access_token_minutes: int = 15
     refresh_token_days: int = 7
-    cors_origins: list[str] = ["http://localhost:5173"]
+    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
     timezone: str = "Asia/Jakarta"
 
     # File storage
@@ -47,7 +48,9 @@ class Settings(BaseSettings):
     @field_validator("cors_origins", mode="before")
     @classmethod
     def split_origins(cls, v: object) -> object:
-        if isinstance(v, str) and not v.startswith("["):
+        if isinstance(v, str):
+            if v.strip().startswith("["):
+                return json.loads(v)
             return [o.strip() for o in v.split(",") if o.strip()]
         return v
 

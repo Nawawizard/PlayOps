@@ -1,0 +1,104 @@
+name: deploy-staging
+
+# Builds images, pushes them to GHCR, deploys to the staging server over SSH and verifies the
+# public URL. All credentials come from the "staging" GitHub Environment — none are in the repo.
+#
+# Required in Settings > Environments > staging:
+#   secrets: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS
+#            SMOKE_EMAIL, SMOKE_PASSWORD   (dedicated staging smoke-test account; optional)
+#   vars:    PUBLIC_URL  (e.g. https://staging.playops.example)
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      registry: ${{ steps.meta.outputs.registry }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: meta
+        run: |
+          echo "tag=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+          echo "registry=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: true
+          tags: ${{ steps.meta.outputs.registry }}/playops-api:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+      - uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: true
+          tags: ${{ steps.meta.outputs.registry }}/playops-web:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ vars.PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check environment configuration
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          URL: ${{ vars.PUBLIC_URL }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$URL" ]; then
+            echo "::error::staging environment is not configured (DEPLOY_HOST secret / PUBLIC_URL var). Nothing was deployed."
+            exit 1
+          fi
+      - name: Configure SSH
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+      - name: Upload deploy bundle
+        env:
+          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+        run: |
+          ssh -i ~/.ssh/id_deploy "$TARGET" 'mkdir -p /opt/playops/scripts'
+          scp -i ~/.ssh/id_deploy deploy/docker-compose.prod.yml "$TARGET":/opt/playops/
+          scp -i ~/.ssh/id_deploy deploy/scripts/*.sh "$TARGET":/opt/playops/scripts/
+      - name: Backup, migrate and roll out
+        env:
+          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+          TAG: ${{ needs.build.outputs.tag }}
+          REGISTRY: ${{ needs.build.outputs.registry }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # registry token goes over stdin, never on a command line
+          printf '%s' "$GHCR_TOKEN" | ssh -i ~/.ssh/id_deploy "$TARGET" "docker login ghcr.io -u '${{ github.actor }}' --password-stdin >/dev/null"
+          ssh -i ~/.ssh/id_deploy "$TARGET" "chmod +x /opt/playops/scripts/*.sh && PLAYOPS_REGISTRY='$REGISTRY' /opt/playops/scripts/deploy.sh '$TAG'"
+      - name: Verify public URL
+        env:
+          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+        run: |
+          if [ -n "$SMOKE_EMAIL" ]; then FULL=--full; fi
+          python3 scripts/smoke_test.py --base "${{ vars.PUBLIC_URL }}" ${FULL:-}

@@ -1,0 +1,41 @@
+name: integration-test
+
+# Builds the real Docker images, starts the full stack (Postgres + API + nginx/PWA)
+# and runs an end-to-end smoke test through the public entry point.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start stack
+        run: docker compose up -d --build --wait db
+      - name: Migrate and bootstrap
+        run: |
+          docker compose run --rm api alembic upgrade head
+          docker compose run --rm api python -m app.cli bootstrap
+          docker compose run --rm -e PLAYOPS_ADMIN_PASSWORD="ci-$(openssl rand -hex 12)" api \
+            sh -c 'python -m app.cli create-admin --email ci-admin@playops.id --name "CI Admin" --code CI001 && echo "$PLAYOPS_ADMIN_PASSWORD" > /app/storage/.ci-pass'
+      - name: Start API and web
+        run: docker compose up -d --wait api web
+      - name: End-to-end smoke test
+        run: |
+          PASS=$(docker compose exec -T api cat /app/storage/.ci-pass)
+          echo "::add-mask::$PASS"
+          python3 scripts/smoke_test.py --base http://localhost:8080 --email ci-admin@playops.id --password "$PASS" --full
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail 200
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
