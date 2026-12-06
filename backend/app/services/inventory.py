@@ -128,9 +128,67 @@ def post_transaction(db: Session, txn: StockTransaction) -> None:
                 else:
                     r.quantity = r.quantity - qty
                     qty = ZERO
+    db.flush()
+    db.execute(text("SELECT set_config('playops.stock_posting', 'off', true)"))
     txn.status = "posted"
     txn.posted_at = now
     txn.posted_by = actor
     db.flush()
     audit.record(db, "post", "stock_transactions", txn.id, after={"code": txn.code, "type": txn.txn_type,
                  "lines": [{"item_id": c[1], "location_id": c[2], "qty": c[3]} for c in changes]})
+
+
+# ---- approval handlers -------------------------------------------------------------
+
+def _adjust_approved(db: Session, req) -> None:  # type: ignore[no-untyped-def]
+    txn = db.get(StockTransaction, req.entity_id)
+    if txn and txn.status == "pending_approval":
+        post_transaction(db, txn)
+
+
+def _adjust_rejected(db: Session, req) -> None:  # type: ignore[no-untyped-def]
+    txn = db.get(StockTransaction, req.entity_id)
+    if txn and txn.status == "pending_approval":
+        txn.status = "rejected"
+
+
+def _opname_approved(db: Session, req) -> None:  # type: ignore[no-untyped-def]
+    from datetime import date as _date
+
+    from app.models.inventory import StockOpname, StockTransactionLine
+    from app.services.numbering import next_code
+
+    op = db.get(StockOpname, req.entity_id)
+    if op is None or op.status != "submitted":
+        return
+    lines = []
+    for ln in op.lines:
+        current = balance(db, ln.item_id, op.location_id)
+        diff = Decimal(ln.counted_qty) - current
+        if diff != 0:
+            lines.append(StockTransactionLine(id=uuid.uuid4(), item_id=ln.item_id, to_location_id=op.location_id,
+                                              quantity=diff, notes=f"Opname {op.code}: sistem {current}, fisik {ln.counted_qty}"))
+    op.status = "approved"
+    if lines:
+        txn = StockTransaction(id=uuid.uuid4(), code=next_code(db, "OPN"), txn_type="opname", status="draft",
+                               txn_date=_date.today(), reference=op.code, opname_id=op.id,
+                               reason=f"Hasil stock opname {op.code}", lines=lines)
+        db.add(txn)
+        db.flush()
+        post_transaction(db, txn)
+
+
+def _opname_rejected(db: Session, req) -> None:  # type: ignore[no-untyped-def]
+    from app.models.inventory import StockOpname
+    op = db.get(StockOpname, req.entity_id)
+    if op and op.status == "submitted":
+        op.status = "draft"
+
+
+def _register() -> None:
+    from app.services import approvals
+    approvals.register("stock_adjustment", "inventory.approve", _adjust_approved, _adjust_rejected)
+    approvals.register("stock_opname", "inventory.approve", _opname_approved, _opname_rejected)
+
+
+_register()

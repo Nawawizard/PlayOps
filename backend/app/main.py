@@ -5,7 +5,7 @@ from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app.api import audit, auth, master, users
+from app.api import audit, auth, comms, events, inventory, master, tasks, users
 from app.core import audit as _audit_listeners  # noqa: F401  (registers ORM audit hooks)
 from app.core.config import get_settings
 from app.core.db import SessionLocal
@@ -40,7 +40,7 @@ app.add_middleware(
 )
 
 API = "/api/v1"
-for r in (auth.router, users.router, master.router, audit.router):
+for r in (auth.router, users.router, master.router, audit.router, tasks.router, comms.router, events.router, inventory.router):
     app.include_router(r, prefix=API)
 
 
