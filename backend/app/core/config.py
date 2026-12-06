@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     db_pool_size: int = 10
     db_max_overflow: int = 20
 
+    # Run periodic jobs (reminders, preventive WOs) inside the API process
+    run_scheduler: bool = True
+
     # Login protection
     login_max_attempts: int = 5
     login_lock_minutes: int = 15

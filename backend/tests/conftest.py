@@ -9,12 +9,12 @@ os.environ.setdefault("PLAYOPS_DATABASE_URL",
 os.environ.setdefault("PLAYOPS_STORAGE_LOCAL_PATH", "/tmp/playops-test-storage")
 
 import pytest  # noqa: E402
-from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine, select, text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from alembic import command  # noqa: E402
 from app.bootstrap import bootstrap  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.db import get_db  # noqa: E402

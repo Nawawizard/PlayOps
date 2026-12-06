@@ -24,12 +24,16 @@ def main() -> None:
     ca.add_argument("--email", required=True)
     ca.add_argument("--name", required=True)
     ca.add_argument("--code", default="ADM-001")
+    sub.add_parser("run-jobs", help="Run scheduled jobs once (reminders, preventive maintenance)")
     args = parser.parse_args()
 
     with SessionLocal() as db:
         if args.cmd == "bootstrap":
             bootstrap(db)
             print("Bootstrap complete.")
+        elif args.cmd == "run-jobs":
+            from app.services.scheduler import run_jobs
+            print(run_jobs(db))
         elif args.cmd == "create-admin":
             bootstrap(db)
             if db.execute(select(User).where(User.email == args.email.lower())).first():

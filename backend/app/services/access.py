@@ -8,6 +8,7 @@ Scope levels come from the user's role:
 """
 
 import uuid
+from typing import Any
 
 from sqlalchemy import ColumnElement, and_, exists, false, or_, select, true
 from sqlalchemy.orm import Session
@@ -20,11 +21,11 @@ from app.models.org import User
 from app.models.task import Task, task_assignees
 
 
-def _in_zones(col: ColumnElement, user: User) -> ColumnElement[bool]:
+def _in_zones(col: Any, user: User) -> ColumnElement[bool]:
     return col.in_(user.zone_ids) if user.zone_ids else false()
 
 
-def _dept(col: ColumnElement, user: User) -> ColumnElement[bool]:
+def _dept(col: Any, user: User) -> ColumnElement[bool]:
     return col == user.department_id if user.department_id else false()
 
 

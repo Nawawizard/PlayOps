@@ -55,9 +55,8 @@ def test_balance_cannot_be_changed_directly(db, client, f, setup):
     item = _item(client, h, setup["unit"], sku="DIRECT")
     client.post("/api/v1/inventory/transactions", headers=h, json={"txn_type": "in", "lines": [
         {"item_id": item["id"], "quantity": 3, "to_location_id": str(setup["l1"].id)}]})
-    with pytest.raises(DBAPIError):
-        with db.begin_nested():
-            db.execute(text("UPDATE stock_balances SET quantity = 999 WHERE item_id = :i"), {"i": item["id"]})
+    with pytest.raises(DBAPIError), db.begin_nested():
+        db.execute(text("UPDATE stock_balances SET quantity = 999 WHERE item_id = :i"), {"i": item["id"]})
 
 
 def test_adjustment_requires_approval(client, f, setup):

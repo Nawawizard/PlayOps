@@ -96,7 +96,7 @@ def create_item(body: ItemIn, _: User = Depends(require("inventory.manage")), db
         db.rollback()
         raise conflict("SKU sudah digunakan") from exc
     db.refresh(item)
-    return _item_out(item, 0, 0)
+    return _item_out(item, Decimal(0), Decimal(0))
 
 
 @router.get("/items/{item_id}", response_model=ItemOut)

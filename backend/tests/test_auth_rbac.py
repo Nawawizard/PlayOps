@@ -104,12 +104,10 @@ def test_audit_log_is_append_only(db, f):
     row = db.execute(select(AuditLog).limit(1)).scalar_one()
     import pytest
     from sqlalchemy.exc import DBAPIError
-    with pytest.raises(DBAPIError):
-        with db.begin_nested():
-            db.execute(text("UPDATE audit_logs SET action='x' WHERE id=:i"), {"i": row.id})
-    with pytest.raises(DBAPIError):
-        with db.begin_nested():
-            db.execute(text("DELETE FROM audit_logs WHERE id=:i"), {"i": row.id})
+    with pytest.raises(DBAPIError), db.begin_nested():
+        db.execute(text("UPDATE audit_logs SET action='x' WHERE id=:i"), {"i": row.id})
+    with pytest.raises(DBAPIError), db.begin_nested():
+        db.execute(text("DELETE FROM audit_logs WHERE id=:i"), {"i": row.id})
 
 
 def test_role_permission_management(client, f):
