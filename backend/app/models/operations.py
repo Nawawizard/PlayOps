@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import CheckConstraint, Date, ForeignKey, Index, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Date, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, Entity
@@ -36,6 +36,8 @@ class OperationalReport(Base, Entity):
     reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     reviewed_at: Mapped[datetime | None] = mapped_column()
     review_note: Mapped[str | None] = mapped_column(Text)
+    department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"), index=True)
+    follow_up_required: Mapped[bool] = mapped_column(Boolean, default=False)
 
     issues: Mapped[list["OperationalIssue"]] = relationship(
         lazy="selectin", cascade="all, delete-orphan", order_by="OperationalIssue.created_at"
@@ -61,3 +63,4 @@ class OperationalIssue(Base, Entity):
     maintenance_ticket_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("maintenance_tickets.id", ondelete="SET NULL")
     )
+    task_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"))

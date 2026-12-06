@@ -8,6 +8,10 @@ Seluruh 11 modul sudah diimplementasikan end-to-end (database → API → UI) da
 Aplikasi **belum di-deploy** ke staging maupun production karena server, database
 terkelola, domain dan secret belum disediakan (lihat "Butuh tindakan pemilik").
 
+Blueprint v1.0 sudah dicocokkan ([BLUEPRINT_GAP_ANALYSIS.md](BLUEPRINT_GAP_ANALYSIS.md)).
+Batch pertama penyelarasan (G1, G2, G3, G4, G6, G10, G13; migrasi `0002`) selesai. Selisih
+lain yang tidak butuh keputusan dikerjakan bertahap; G19–G24 menunggu keputusan pemilik.
+
 ## Status per fase
 
 | Fase | Cakupan | Status | Bukti verifikasi |
@@ -36,15 +40,15 @@ terkelola, domain dan secret belum disediakan (lihat "Butuh tindakan pemilik").
 
 ## Jumlah test
 
-- Backend: 33 test pytest terhadap PostgreSQL sungguhan (migrasi dijalankan dari nol setiap sesi).
+- Backend: 39 test pytest terhadap PostgreSQL sungguhan (migrasi dijalankan dari nol setiap sesi).
 - Frontend: 8 test vitest + lint + typecheck + build.
 - End-to-end: `scripts/smoke_test.py` (read-only 5 check, `--full` 20 check), smoke test
   browser Playwright (lokal), `scripts/load_test.py`.
 
 ## Butuh tindakan pemilik repository
 
-1. **Blueprint:** commit dokumen blueprint (.docx) ke `docs/` agar dapat dicocokkan
-   dengan implementasi (D-001).
+1. **Keputusan blueprint §19:** jawab pertanyaan G19–G24 di
+   [BLUEPRINT_GAP_ANALYSIS.md](BLUEPRINT_GAP_ANALYSIS.md).
 2. **Branch:** buat `develop` dari `main` dan aktifkan proteksi branch `main`/`develop`.
    Review lalu merge branch kerja ini (D-016).
 3. **Infrastruktur:** sediakan server staging dan production (Docker), PostgreSQL 16

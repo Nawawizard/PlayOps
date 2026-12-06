@@ -33,6 +33,7 @@ class IssueOut(ORM):
     status: str
     resolved_at: datetime | None
     maintenance_ticket_id: uuid.UUID | None
+    task_id: uuid.UUID | None = None
     created_at: datetime
     created_by: uuid.UUID | None
 
@@ -40,6 +41,8 @@ class IssueOut(ORM):
 class ReportIn(BaseModel):
     report_date: date
     zone_id: uuid.UUID
+    department_id: uuid.UUID | None = None
+    follow_up_required: bool = False
     shift: str = Field("full_day", pattern="^(morning|afternoon|evening|full_day)$")
     condition: str = Field("normal", pattern="^(normal|minor_issue|major_issue|closed)$")
     visitor_count: int | None = Field(None, ge=0)
@@ -55,6 +58,15 @@ class ReportUpdate(BaseModel):
     staff_on_duty: int | None = Field(None, ge=0)
     summary: str | None = Field(None, min_length=1)
     notes: str | None = None
+    department_id: uuid.UUID | None = None
+    follow_up_required: bool | None = None
+
+
+class IssueTaskIn(BaseModel):
+    title: str | None = Field(None, max_length=200)
+    assignee_ids: list[uuid.UUID] = []
+    due_at: datetime | None = None
+    priority_id: uuid.UUID | None = None
 
 
 class ReviewIn(BaseModel):
@@ -66,6 +78,8 @@ class ReportOut(ORM):
     report_date: date
     zone_id: uuid.UUID
     zone_name: str | None = None
+    department_id: uuid.UUID | None = None
+    follow_up_required: bool = False
     shift: str
     condition: str
     visitor_count: int | None
@@ -138,6 +152,9 @@ class TicketOut(ORM):
     reported_at: datetime
     resolved_at: datetime | None
     resolution: str | None
+    verified_by: uuid.UUID | None = None
+    verified_at: datetime | None = None
+    verifier_name: str | None = None
     asset_out_of_service: bool
     created_at: datetime
     created_by: uuid.UUID | None

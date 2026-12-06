@@ -35,6 +35,7 @@ from app.schemas.event import (
     EvaluationOut,
     EventIn,
     EventOut,
+    EventReviewIn,
     EventStatusHistoryOut,
     EventUpdate,
     RequirementIn,
@@ -66,6 +67,8 @@ def _manageable(db: Session, user: User, event_id: uuid.UUID, allow_final: bool 
     ev = access.get_event(db, user, event_id)
     if not access.can_manage_event(db, user, ev):
         raise forbidden("Anda tidak dapat mengelola event ini")
+    if ev.archived_at is not None:
+        raise bad_request("Event sudah diarsipkan; buka arsip terlebih dahulu")
     if not allow_final and ev.status in FINAL:
         raise bad_request("Event sudah selesai/dibatalkan dan tidak dapat diubah")
     return ev
@@ -75,10 +78,10 @@ def _manageable(db: Session, user: User, event_id: uuid.UUID, allow_final: bool 
 def list_events(
     q: str | None = None, status: str | None = None, event_type_id: uuid.UUID | None = None,
     zone_id: uuid.UUID | None = None, date_from: datetime | None = None, date_to: datetime | None = None,
-    mine: bool = False, upcoming: bool = False, params: PageParams = Depends(),
+    mine: bool = False, upcoming: bool = False, archived: bool = False, params: PageParams = Depends(),
     user: User = Depends(require("event.read")), db: Session = Depends(get_db),
 ) -> dict:
-    stmt = select(Event)
+    stmt = select(Event).where(Event.archived_at.is_not(None) if archived else Event.archived_at.is_(None))
     if q:
         stmt = stmt.where(or_(Event.name.ilike(f"%{q}%"), Event.code.ilike(f"%{q}%")))
     if status:
@@ -150,6 +153,52 @@ def transition(event_id: uuid.UUID, body: TransitionIn, user: User = Depends(get
     result = svc.transition(db, ev, body.to_status, body.note, can_approve="event.approve" in user.permission_codes)
     db.commit()
     return {"result": result, "event": out(db, user, ev)}
+
+
+@router.post("/{event_id}/review", response_model=EventOut)
+def review_event(event_id: uuid.UUID, body: EventReviewIn, user: User = Depends(require("event.approve")),
+                 db: Session = Depends(get_db)) -> EventOut:
+    """Blueprint §5.5: a manager reviews a finished event (evaluation note) before it is archived."""
+    ev = access.get_event(db, user, event_id)
+    if ev.status != "completed":
+        raise bad_request("Hanya event yang sudah selesai yang dapat direview")
+    if ev.pic_user_id == user.id:
+        raise forbidden("PIC tidak dapat mereview event yang ia pimpin")
+    ev.reviewed_by, ev.reviewed_at, ev.review_note = user.id, datetime.now(UTC), body.note
+    notify(db, svc.team_ids(db, ev), "event_reviewed", f"Event {ev.name} telah direview", body=body.note[:200],
+           link=f"/events/{ev.id}", entity_type="event", entity_id=ev.id, exclude=user.id)
+    db.commit()
+    return out(db, user, ev)
+
+
+@router.post("/{event_id}/archive", response_model=EventOut)
+def archive_event(event_id: uuid.UUID, user: User = Depends(require("event.manage")),
+                  db: Session = Depends(get_db)) -> EventOut:
+    ev = access.get_event(db, user, event_id)
+    if not access.can_manage_event(db, user, ev):
+        raise forbidden()
+    if ev.status not in FINAL:
+        raise bad_request("Hanya event yang selesai atau dibatalkan yang dapat diarsipkan")
+    if ev.status == "completed" and ev.reviewed_at is None:
+        raise bad_request("Event yang selesai harus direview sebelum diarsipkan", "review_required")
+    if ev.archived_at is not None:
+        raise bad_request("Event sudah diarsipkan")
+    ev.archived_at = datetime.now(UTC)
+    db.commit()
+    return out(db, user, ev)
+
+
+@router.post("/{event_id}/unarchive", response_model=EventOut)
+def unarchive_event(event_id: uuid.UUID, user: User = Depends(require("event.manage")),
+                    db: Session = Depends(get_db)) -> EventOut:
+    ev = access.get_event(db, user, event_id)
+    if not access.can_manage_event(db, user, ev):
+        raise forbidden()
+    if ev.archived_at is None:
+        raise bad_request("Event tidak dalam arsip")
+    ev.archived_at = None
+    db.commit()
+    return out(db, user, ev)
 
 
 @router.get("/{event_id}/history", response_model=list[EventStatusHistoryOut])

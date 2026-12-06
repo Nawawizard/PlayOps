@@ -31,7 +31,14 @@ mencerminkannya). Setiap perubahan aturan wajib memperbarui dokumen ini dan dica
 ## Tugas
 
 - Tugas dapat memiliki banyak penerima, deadline, prioritas, checklist, komentar dan lampiran.
-- Staff (cakupan `own`) hanya melihat tugas yang ia buat atau yang ditugaskan kepadanya.
+- Status default (Blueprint §4.4): **Draft, Terbuka, Sedang Dikerjakan, Terhambat, Menunggu
+  Review, Selesai, Dibatalkan**. Tugas baru berstatus Terbuka.
+- Staff (cakupan `own`) hanya melihat tugas yang ia buat, yang ditugaskan kepadanya, atau yang
+  **dibagikan** kepadanya. Penerima bagian (watcher) dapat membaca dan berkomentar, tetapi tidak
+  mengubah status, dan ikut menerima notifikasi tugas.
+- Tugas bertanda **perlu review** (Blueprint §5.3) hanya dapat diselesaikan dari status Menunggu
+  Review, dan hanya oleh pembuat tugas atau atasan yang bukan penerima tugas. Mengembalikan tugas
+  dari Menunggu Review wajib disertai catatan perbaikan.
 - Setiap perubahan status tercatat di `task_status_history`. Status kustom dapat
   ditambahkan dari Pengaturan, tetapi hanya untuk modul tugas.
 - Progres dihitung dari checklist. Status kategori `done` mengisi `completed_at`.
@@ -56,6 +63,10 @@ juga diizinkan sebelum Ongoing.
   setelah event selesai.
 - PIC tidak dapat dikeluarkan dari tim; PIC harus diganti terlebih dahulu.
 - Event dapat dilihat semua pemegang `event.read` (lihat D-008).
+- Event yang selesai **direview** oleh pemegang `event.approve` yang bukan PIC-nya, dengan
+  catatan evaluasi wajib (Blueprint §5.1). Event selesai hanya dapat diarsipkan setelah direview;
+  event batal dapat langsung diarsipkan. Event arsip disembunyikan dari daftar default, hanya
+  dapat dibaca, dan dapat dibuka kembali oleh pengelolanya.
 
 ## Inventory
 
@@ -71,23 +82,32 @@ juga diizinkan sebelum Ongoing.
   dengan transaksi baru.
 - Reservasi event tidak boleh melebihi kebutuhan event.
 - Material work order dikeluarkan dari stok otomatis saat work order diselesaikan.
+- Aset mencatat **kondisi fisik** (Baik, Cukup, Kurang, Rusak) terpisah dari status operasional,
+  serta **penanggung jawab** yang harus karyawan aktif.
 
 ## Operasional
 
 - Satu laporan per zona, per tanggal, per shift. Tanggal tidak boleh di masa depan.
+- Laporan dapat mencantumkan departemen dan penanda **perlu tindak lanjut**.
 - Staff hanya dapat melapor untuk zona yang ditugaskan kepadanya.
 - Laporan yang sudah dikirim tidak dapat diubah. Hanya laporan terkirim yang dapat
   ditinjau, dan peninjau bukan pembuat laporan.
 - Kendala dapat diteruskan menjadi tiket maintenance (sekali saja per kendala).
+- Kendala dapat dijadikan **tugas** (sekali saja per kendala) oleh pemegang `task.create` yang
+  berhak atas laporan tersebut. Tugas mewarisi zona dan departemen laporan, penerimanya adalah
+  penanggung jawab tindak lanjut, dan kendala berubah menjadi Dalam Proses.
 
 ## Maintenance
 
-- Alur tiket: **Dilaporkan → Ditugaskan → Dikerjakan ⇄ Tertunda → Selesai Diperbaiki →
-  Ditutup**, atau Dibatalkan. Status Ditugaskan memerlukan teknisi.
+- Alur tiket (Blueprint §4.6): **Dilaporkan → Ditugaskan → Dikerjakan ⇄ Menunggu Suku Cadang →
+  Selesai Diperbaiki → Terverifikasi → Ditutup**, atau Dibatalkan. Status Ditugaskan memerlukan teknisi.
+- **Verifikasi** (Blueprint §5.4) hanya oleh pemegang `maintenance.manage` yang bukan teknisi
+  tiket tersebut. Tiket tidak dapat ditutup sebelum diverifikasi. Pengelola dapat mengembalikan
+  tiket Selesai Diperbaiki ke Dikerjakan dengan catatan wajib.
 - Status Selesai Diperbaiki wajib disertai uraian perbaikan.
 - Status aset mengikuti tiket yang ditandai "tidak dapat beroperasi": aset menjadi *Rusak*
   saat dilaporkan, *Perbaikan* saat tiket dikerjakan, dan kembali *Beroperasi* saat tiket
-  selesai, ditutup atau dibatalkan, selama tidak ada tiket "tidak dapat beroperasi" lain yang
+  diverifikasi, ditutup atau dibatalkan, selama tidak ada tiket "tidak dapat beroperasi" lain yang
   masih terbuka untuk aset tersebut.
 - Work order: Direncanakan → Dikerjakan → Selesai (wajib uraian tindakan), atau
   Dibatalkan (wajib alasan). Hanya teknisi yang ditugaskan atau pengelola maintenance

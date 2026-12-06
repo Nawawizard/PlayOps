@@ -13,7 +13,7 @@ export default function EventList() {
   const { can } = useAuth();
   const nav = useNavigate();
   const [sp] = useSearchParams();
-  const [f, setF] = useState({ q: "", status: sp.get("status") ?? "", event_type_id: "", zone_id: "", mine: false, upcoming: false });
+  const [f, setF] = useState({ q: "", status: sp.get("status") ?? "", event_type_id: "", zone_id: "", mine: false, upcoming: false, archived: false });
   const [creating, setCreating] = useState(false);
   const types = useMaster("event-types");
   const zones = useMaster("zones");
@@ -32,6 +32,7 @@ export default function EventList() {
           <div className="flex gap-3 text-sm sm:w-auto!">
             <label className="flex items-center gap-1.5"><input type="checkbox" checked={f.upcoming} onChange={(e) => set("upcoming", e.target.checked)} />Mendatang</label>
             <label className="flex items-center gap-1.5"><input type="checkbox" checked={f.mine} onChange={(e) => set("mine", e.target.checked)} />Tim saya</label>
+            <label className="flex items-center gap-1.5"><input type="checkbox" checked={f.archived} onChange={(e) => set("archived", e.target.checked)} />Arsip</label>
           </div>
         </FilterBar>
         <DataTable rows={q.data?.items} loading={q.isLoading} onRowClick={(e) => nav(`/events/${e.id}`)} columns={[

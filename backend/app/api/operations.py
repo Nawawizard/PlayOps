@@ -16,6 +16,7 @@ from app.schemas.common import Page
 from app.schemas.ops import (
     IssueIn,
     IssueOut,
+    IssueTaskIn,
     IssueUpdate,
     ReportIn,
     ReportOut,
@@ -26,6 +27,7 @@ from app.schemas.ops import (
 from app.services import access
 from app.services.maintenance import create_ticket, ticket_out
 from app.services.notifications import notify, users_with_permission
+from app.services.tasks import create_task
 
 router = APIRouter(prefix="/operations", tags=["operations"])
 
@@ -201,3 +203,26 @@ def escalate(issue_id: uuid.UUID, user: User = Depends(require("maintenance.repo
     i.status = "in_progress"
     db.commit()
     return ticket_out(db, t)
+
+
+@router.post("/issues/{issue_id}/task", response_model=IssueOut)
+def issue_to_task(issue_id: uuid.UUID, body: IssueTaskIn, user: User = Depends(require("task.create")),
+                  db: Session = Depends(get_db)) -> OperationalIssue:
+    """Blueprint §5.4: a follow-up on an operational issue can become a task, linked back to the issue."""
+    i = db.get(OperationalIssue, issue_id)
+    if i is None:
+        raise not_found("Kendala")
+    r = _get(db, user, i.report_id)
+    if user.id not in (r.created_by, i.follow_up_user_id) and not _can_review(user, r):
+        raise forbidden()
+    if i.task_id:
+        raise bad_request("Kendala sudah dibuatkan tugas")
+    assignees = body.assignee_ids or ([i.follow_up_user_id] if i.follow_up_user_id else [])
+    t = create_task(db, title=body.title or f"Tindak lanjut kendala {r.report_date:%d/%m}: {i.description[:120]}",
+                    description=(i.follow_up_action or i.description), assignee_ids=assignees, zone_id=r.zone_id,
+                    department_id=r.department_id, due_at=body.due_at, priority_id=body.priority_id)
+    i.task_id = t.id
+    if i.status == "open":
+        i.status = "in_progress"
+    db.commit()
+    return i

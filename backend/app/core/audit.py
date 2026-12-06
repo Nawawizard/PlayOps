@@ -110,6 +110,7 @@ def _row(action: str, obj_type: str, entity_id: str | None, before: Any, after: 
         "after_json": after,
         "reason": ctx.reason,
         "ip_address": ctx.ip_address,
+        "request_id": ctx.request_id,
         "user_agent": (ctx.user_agent or "")[:255] or None,
     }
 

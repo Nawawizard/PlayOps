@@ -34,6 +34,10 @@ class EventOut(ORM):
     created_by: uuid.UUID | None
     updated_at: datetime
     updated_by: uuid.UUID | None
+    reviewed_by: uuid.UUID | None = None
+    reviewed_at: datetime | None = None
+    review_note: str | None = None
+    archived_at: datetime | None = None
     can_manage: bool = False
     pending_approval: str | None = None
 
@@ -68,6 +72,10 @@ class EventUpdate(BaseModel):
     end_at: datetime | None = None
     pic_user_id: uuid.UUID | None = None
     expected_visitors: int | None = Field(None, ge=0)
+
+
+class EventReviewIn(BaseModel):
+    note: str = Field(min_length=1)
 
 
 class TransitionIn(BaseModel):

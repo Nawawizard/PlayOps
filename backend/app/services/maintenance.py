@@ -8,7 +8,13 @@ from sqlalchemy.orm import Session
 from app.core.context import get_context
 from app.core.errors import bad_request
 from app.models.inventory import Asset, StockTransaction, StockTransactionLine
-from app.models.maintenance import TICKET_TRANSITIONS, MaintenanceSchedule, MaintenanceTicket, WorkOrder
+from app.models.maintenance import (
+    TICKET_FINISHED,
+    TICKET_TRANSITIONS,
+    MaintenanceSchedule,
+    MaintenanceTicket,
+    WorkOrder,
+)
 from app.models.org import User
 from app.schemas.ops import TicketOut, WorkOrderOut
 from app.services import inventory as inv
@@ -22,7 +28,8 @@ def _name(db: Session, uid: uuid.UUID | None) -> str | None:
 
 def ticket_out(db: Session, t: MaintenanceTicket) -> TicketOut:
     return TicketOut.model_validate(t).model_copy(update={
-        "technician_name": _name(db, t.technician_id), "reporter_name": _name(db, t.created_by)})
+        "technician_name": _name(db, t.technician_id), "reporter_name": _name(db, t.created_by),
+        "verifier_name": _name(db, t.verified_by)})
 
 
 def wo_out(db: Session, w: WorkOrder) -> WorkOrderOut:
@@ -61,15 +68,25 @@ def transition_ticket(db: Session, t: MaintenanceTicket, to: str, note: str | No
         t.resolved_at = datetime.now(UTC)
     if to == "cancelled" and not (note and note.strip()):
         raise bad_request("Alasan pembatalan wajib diisi")
+    actor = get_context().user_id
+    if to == "verified":
+        # Separation of duties: the technician who did the repair cannot verify it.
+        if actor is not None and actor == t.technician_id:
+            raise bad_request("Verifikasi harus dilakukan oleh pihak selain teknisi yang mengerjakan", "self_verification")
+        t.verified_by, t.verified_at = actor, datetime.now(UTC)
+    if t.status == "resolved" and to == "in_progress":
+        if not (note and note.strip()):
+            raise bad_request("Jelaskan alasan perbaikan dikembalikan")
+        t.resolved_at = None
     asset = db.get(Asset, t.asset_id) if t.asset_id else None
     if asset:
         if to == "in_progress" and asset.status in ("operational", "broken") and t.asset_out_of_service:
             asset.status = "maintenance"
-        if to in ("resolved", "closed", "cancelled") and asset.status in ("broken", "maintenance"):
+        if to in TICKET_FINISHED and asset.status in ("broken", "maintenance"):
             open_other = db.execute(select(MaintenanceTicket.id).where(
                 MaintenanceTicket.asset_id == asset.id, MaintenanceTicket.id != t.id,
                 MaintenanceTicket.asset_out_of_service.is_(True),
-                MaintenanceTicket.status.not_in(("resolved", "closed", "cancelled")))).first()
+                MaintenanceTicket.status.not_in(TICKET_FINISHED))).first()
             if not open_other:
                 asset.status = "operational"
     t.status = to

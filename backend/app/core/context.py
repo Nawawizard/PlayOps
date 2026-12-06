@@ -15,6 +15,7 @@ class RequestContext:
     reason: str | None = None
     ip_address: str | None = None
     user_agent: str | None = None
+    request_id: str | None = None
 
 
 _ctx: ContextVar[RequestContext | None] = ContextVar("playops_request_ctx", default=None)

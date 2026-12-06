@@ -10,8 +10,14 @@ import { useAction } from "@/lib/hooks";
 import { WorkOrderForm } from "./forms";
 
 const NEXT: Record<string, string[]> = {
-  open: ["assigned", "cancelled"], assigned: ["in_progress", "on_hold", "open", "cancelled"], in_progress: ["on_hold", "resolved"],
-  on_hold: ["in_progress", "cancelled"], resolved: ["closed", "in_progress"], closed: [], cancelled: [],
+  open: ["assigned", "cancelled"], assigned: ["in_progress", "open", "cancelled"], in_progress: ["waiting_parts", "resolved"],
+  waiting_parts: ["in_progress", "cancelled"], resolved: ["verified", "in_progress"], verified: ["closed"], closed: [], cancelled: [],
+};
+const FINISHED = ["verified", "closed", "cancelled"];
+// Button text where the target status alone would read oddly.
+const ACTION: Record<string, Record<string, string>> = {
+  resolved: { verified: "Verifikasi perbaikan", in_progress: "Kembalikan untuk perbaikan" },
+  verified: { closed: "Tutup tiket" },
 };
 
 export default function TicketDetail() {
@@ -33,19 +39,27 @@ export default function TicketDetail() {
   if (isLoading || !t) return <Spinner />;
   const manager = can("maintenance.manage");
   const isTech = t.technician_id === user?.id;
-  const allowed = (NEXT[t.status] ?? []).filter((s) => s !== "assigned" && (manager || (isTech && ["in_progress", "on_hold", "resolved"].includes(s))));
+  const sendBack = (s: string | null) => t.status === "resolved" && s === "in_progress";
+  const allowed = (NEXT[t.status] ?? []).filter((s) => {
+    if (s === "assigned") return false;
+    if (s === "verified") return manager && !isTech; // the technician cannot verify their own repair
+    if (["closed", "cancelled", "open"].includes(s) || sendBack(s)) return manager;
+    return manager || (isTech && ["in_progress", "waiting_parts", "resolved"].includes(s));
+  });
+  const noteRequired = move === "cancelled" || sendBack(move);
   return (
     <div>
       <PageHeader title={t.title} subtitle={<span className="flex flex-wrap items-center gap-2">{t.code}<StatusBadge value={t.status} text={label("ticket", t.status)} /><StatusBadge value={t.severity} text={label("severity", t.severity)} /></span>}
         actions={<>
-          {manager && !["closed", "cancelled"].includes(t.status) && <Button variant="secondary" onClick={() => { setTech(t.technician_id); setAssignOpen(true); }}>{t.technician_id ? "Ganti teknisi" : "Tugaskan teknisi"}</Button>}
-          {allowed.map((s) => <Button key={s} variant={s === "cancelled" ? "danger" : "primary"} onClick={() => setMove(s)}>{label("ticket", s)}</Button>)}
+          {manager && !FINISHED.includes(t.status) && <Button variant="secondary" onClick={() => { setTech(t.technician_id); setAssignOpen(true); }}>{t.technician_id ? "Ganti teknisi" : "Tugaskan teknisi"}</Button>}
+          {allowed.map((s) => <Button key={s} variant={s === "cancelled" ? "danger" : "primary"} onClick={() => setMove(s)}>{ACTION[t.status]?.[s] ?? label("ticket", s)}</Button>)}
         </>} />
       <div className="grid gap-5 lg:grid-cols-3">
         <Card title="Detail">
           <KV items={[["Aset", t.asset ? <Link className="text-brand-700 hover:underline" to={`/inventory?tab=assets&asset=${t.asset.id}`}>{t.asset.asset_tag} · {t.asset.name}</Link> : "—"],
             ["Status aset", t.asset ? label("asset", t.asset.status) : "—"], ["Teknisi", t.technician_name ?? "—"], ["Pelapor", t.reporter_name],
-            ["Dilaporkan", fmtDateTime(t.reported_at)], ["Diselesaikan", fmtDateTime(t.resolved_at)], ["Tidak beroperasi", t.asset_out_of_service ? "Ya" : "Tidak"]]} />
+            ["Dilaporkan", fmtDateTime(t.reported_at)], ["Diselesaikan", fmtDateTime(t.resolved_at)],
+            ["Diverifikasi", t.verified_at ? `${fmtDateTime(t.verified_at)} · ${t.verifier_name ?? ""}` : "—"], ["Tidak beroperasi", t.asset_out_of_service ? "Ya" : "Tidak"]]} />
           <p className="mt-4 text-sm whitespace-pre-wrap">{t.description}</p>
           {t.resolution && <div className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm"><b>Penyelesaian:</b> {t.resolution}</div>}
         </Card>
@@ -60,7 +74,7 @@ export default function TicketDetail() {
                 </Link></li>
               ))}
             </ul>
-            {manager && !["closed", "cancelled"].includes(t.status) && <Button className="mt-3" size="sm" variant="secondary" onClick={() => setWoOpen(true)}>Buat work order</Button>}
+            {manager && !FINISHED.includes(t.status) && <Button className="mt-3" size="sm" variant="secondary" onClick={() => setWoOpen(true)}>Buat work order</Button>}
           </>)}
           {tab === "docs" && <Attachments entityType="maintenance_ticket" entityId={t.id} />}
           {tab === "discussion" && <Comments entityType="maintenance_ticket" entityId={t.id} />}
@@ -74,12 +88,13 @@ export default function TicketDetail() {
           <Field label="Catatan"><Textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         </div>
       </Modal>
-      <Modal open={!!move} onClose={() => setMove(null)} title={`Ubah status: ${move ? label("ticket", move) : ""}`}
+      <Modal open={!!move} onClose={() => setMove(null)} title={move ? (ACTION[t.status]?.[move] ?? `Ubah status: ${label("ticket", move)}`) : ""}
         footer={<><Button variant="secondary" onClick={() => setMove(null)}>Batal</Button>
-          <Button loading={transition.isPending} disabled={(move === "resolved" && !resolution.trim()) || (move === "cancelled" && !note.trim())} onClick={() => transition.mutate()}>Simpan</Button></>}>
+          <Button loading={transition.isPending} disabled={(move === "resolved" && !resolution.trim()) || (noteRequired && !note.trim())} onClick={() => transition.mutate()}>Simpan</Button></>}>
         <div className="space-y-3">
           {move === "resolved" && <Field label="Penyelesaian (wajib)"><Textarea value={resolution} onChange={(e) => setResolution(e.target.value)} /></Field>}
-          <Field label={move === "cancelled" ? "Alasan (wajib)" : "Catatan"}><Textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+          {move === "verified" && <p className="text-sm text-slate-600">Pastikan aset sudah dicek dan aman digunakan. Setelah diverifikasi, aset kembali berstatus beroperasi.</p>}
+          <Field label={move === "cancelled" ? "Alasan (wajib)" : sendBack(move) ? "Yang perlu diperbaiki (wajib)" : "Catatan"}><Textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         </div>
       </Modal>
       {woOpen && <WorkOrderForm open onClose={() => setWoOpen(false)} ticket={t} />}

@@ -23,6 +23,7 @@ TXN_TYPES = ("in", "out", "transfer", "adjustment", "opname")
 TXN_STATUSES = ("draft", "pending_approval", "posted", "rejected", "cancelled")
 RESERVATION_STATUSES = ("active", "released", "consumed")
 ASSET_STATUSES = ("operational", "maintenance", "broken", "retired")
+ASSET_CONDITIONS = ("good", "fair", "poor", "damaged")
 OPNAME_STATUSES = ("draft", "submitted", "approved", "rejected")
 
 Qty = Numeric(14, 3)
@@ -138,7 +139,8 @@ class StockReservation(Base, Entity):
 class Asset(Base, Entity):
     __tablename__ = "assets"
     __audited__ = True
-    __table_args__ = (CheckConstraint(f"status IN {ASSET_STATUSES}", name="status"),)
+    __table_args__ = (CheckConstraint(f"status IN {ASSET_STATUSES}", name="status"),
+                      CheckConstraint(f"condition IN {ASSET_CONDITIONS}", name="condition"))
     asset_tag: Mapped[str] = mapped_column(String(40), unique=True)
     name: Mapped[str] = mapped_column(String(200))
     item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("items.id", ondelete="SET NULL"))
@@ -150,6 +152,9 @@ class Asset(Base, Entity):
     purchase_date: Mapped[date | None] = mapped_column(Date)
     purchase_value: Mapped[Decimal | None] = mapped_column()
     status: Mapped[str] = mapped_column(String(20), default="operational")
+    condition: Mapped[str] = mapped_column(String(20), default="good")
+    custodian_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True)
     notes: Mapped[str | None] = mapped_column(Text)
 
 

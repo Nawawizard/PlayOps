@@ -6,19 +6,21 @@ import { Button, Card, Empty, KV, PageHeader, Select, Spinner, StatusBadge, Tabs
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDate, fmtDateTime, fmtNum, label, LABELS } from "@/lib/format";
-import { useAction } from "@/lib/hooks";
+import { nameOf, useAction, useMaster } from "@/lib/hooks";
 
 export default function OperationDetail() {
   const { id = "" } = useParams();
   const { user, can } = useAuth();
   const key = ["operations", id];
   const { data: r, isLoading } = useQuery({ queryKey: key, queryFn: () => api.get<any>(`/operations/reports/${id}`) });
+  const depts = useMaster("departments");
   const [tab, setTab] = useState("issues");
   const [reviewing, setReviewing] = useState(false);
   const inv = [["operations"]];
   const submit = useAction(() => api.post(`/operations/reports/${id}/submit`), { success: "Laporan dikirim", invalidate: inv });
   const review = useAction((note: string) => api.post(`/operations/reports/${id}/review`, { note: note || null }), { success: "Laporan ditinjau", invalidate: inv, onSuccess: () => setReviewing(false) });
   const updIssue = useAction((v: { id: string; status: string }) => api.patch(`/operations/issues/${v.id}`, { status: v.status }), { invalidate: inv });
+  const toTask = useAction((iid: string) => api.post(`/operations/issues/${iid}/task`, {}), { success: "Tugas tindak lanjut dibuat", invalidate: [...inv, ["tasks"]] });
   const escalate = useAction((iid: string) => api.post(`/operations/issues/${iid}/escalate`), { success: "Diteruskan ke maintenance", invalidate: inv });
   if (isLoading || !r) return <Spinner />;
   const mine = r.created_by === user?.id;
@@ -32,7 +34,7 @@ export default function OperationDetail() {
         </>} />
       <div className="grid gap-5 lg:grid-cols-3">
         <Card title="Ringkasan" className="lg:col-span-1">
-          <KV items={[["Pengunjung", fmtNum(r.visitor_count)], ["Petugas", fmtNum(r.staff_on_duty)], ["Pelapor", r.created_by_name],
+          <KV items={[["Departemen", nameOf(depts.data, r.department_id)], ["Perlu tindak lanjut", r.follow_up_required ? "Ya" : "Tidak"], ["Pengunjung", fmtNum(r.visitor_count)], ["Petugas", fmtNum(r.staff_on_duty)], ["Pelapor", r.created_by_name],
             ["Dikirim", fmtDateTime(r.submitted_at)], ["Ditinjau", fmtDateTime(r.reviewed_at)], ["Catatan peninjau", r.review_note]]} />
           <p className="mt-4 text-sm whitespace-pre-wrap">{r.summary}</p>
           {r.notes && <p className="mt-2 text-sm whitespace-pre-wrap text-slate-600">{r.notes}</p>}
@@ -47,12 +49,16 @@ export default function OperationDetail() {
                     <div>
                       <div className="text-sm font-semibold">{i.description}</div>
                       <div className="text-xs text-slate-500">Tingkat: {label("severity", i.severity)}{i.follow_up_action ? ` · Tindak lanjut: ${i.follow_up_action}` : ""}</div>
-                      {i.maintenance_ticket_id && <Link className="text-xs text-brand-700 hover:underline" to={`/maintenance/tickets/${i.maintenance_ticket_id}`}>Tiket maintenance →</Link>}
+                      <div className="flex gap-3">
+                        {i.maintenance_ticket_id && <Link className="text-xs text-brand-700 hover:underline" to={`/maintenance/tickets/${i.maintenance_ticket_id}`}>Tiket maintenance →</Link>}
+                        {i.task_id && <Link className="text-xs text-brand-700 hover:underline" to={`/tasks/${i.task_id}`}>Tugas tindak lanjut →</Link>}
+                      </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <Select className="w-40!" value={i.status} onChange={(e) => updIssue.mutate({ id: i.id, status: e.target.value })}>
                         {Object.entries(LABELS.issue).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                       </Select>
+                      {!i.task_id && can("task.create") && <Button size="sm" variant="secondary" loading={toTask.isPending && toTask.variables === i.id} onClick={() => toTask.mutate(i.id)}>Jadikan tugas</Button>}
                       {!i.maintenance_ticket_id && can("maintenance.report") && <Button size="sm" variant="secondary" onClick={() => escalate.mutate(i.id)}>Ke maintenance</Button>}
                     </div>
                   </div>

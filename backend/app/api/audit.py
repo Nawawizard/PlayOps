@@ -28,7 +28,7 @@ def _names(db: Session, ids: set[uuid.UUID | None]) -> dict[uuid.UUID, str]:
 @router.get("/audit-logs", response_model=Page[AuditLogOut])
 def list_audit(
     actor_user_id: uuid.UUID | None = None, entity_type: str | None = None, entity_id: str | None = None,
-    action: str | None = None, date_from: date | None = None, date_to: date | None = None,
+    action: str | None = None, request_id: str | None = None, date_from: date | None = None, date_to: date | None = None,
     params: PageParams = Depends(), _: User = Depends(require("audit.read")), db: Session = Depends(get_db),
 ) -> dict:
     stmt = select(AuditLog).order_by(AuditLog.occurred_at.desc())
@@ -40,6 +40,8 @@ def list_audit(
         stmt = stmt.where(AuditLog.entity_id == entity_id)
     if action:
         stmt = stmt.where(AuditLog.action == action)
+    if request_id:
+        stmt = stmt.where(AuditLog.request_id == request_id)
     if date_from:
         stmt = stmt.where(AuditLog.occurred_at >= datetime.combine(date_from, time.min))
     if date_to:

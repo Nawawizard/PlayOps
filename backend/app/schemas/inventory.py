@@ -172,6 +172,8 @@ class AssetIn(BaseModel):
     purchase_date: date | None = None
     purchase_value: Decimal | None = Field(None, ge=0)
     status: str = Field("operational", pattern="^(operational|maintenance|broken|retired)$")
+    condition: str = Field("good", pattern="^(good|fair|poor|damaged)$")
+    custodian_user_id: uuid.UUID | None = None
     notes: str | None = None
 
 
@@ -188,6 +190,9 @@ class AssetOut(ORM):
     purchase_date: date | None
     purchase_value: Decimal | None
     status: str
+    condition: str = "good"
+    custodian_user_id: uuid.UUID | None = None
+    custodian_name: str | None = None
     notes: str | None
     created_at: datetime
     created_by: uuid.UUID | None

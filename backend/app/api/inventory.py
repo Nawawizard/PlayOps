@@ -355,6 +355,7 @@ def submit_opname(opname_id: uuid.UUID, user: User = Depends(require("inventory.
 
 @router.get("/assets", response_model=Page[AssetOut])
 def list_assets(q: str | None = None, status: str | None = None, zone_id: uuid.UUID | None = None,
+                condition: str | None = None, custodian_user_id: uuid.UUID | None = None,
                 params: PageParams = Depends(),
                 _: User = Depends(require_any("inventory.read", "maintenance.read")), db: Session = Depends(get_db)) -> dict:
     stmt = select(Asset).order_by(Asset.asset_tag)
@@ -365,20 +366,38 @@ def list_assets(q: str | None = None, status: str | None = None, zone_id: uuid.U
         stmt = stmt.where(Asset.status == status)
     if zone_id:
         stmt = stmt.where(Asset.zone_id == zone_id)
-    return paginate(db, stmt, params)
+    if condition:
+        stmt = stmt.where(Asset.condition == condition)
+    if custodian_user_id:
+        stmt = stmt.where(Asset.custodian_user_id == custodian_user_id)
+    return paginate(db, stmt, params, transform=lambda a: asset_out(db, a))
+
+
+def asset_out(db: Session, a: Asset) -> AssetOut:
+    name = db.execute(select(User.full_name).where(User.id == a.custodian_user_id)).scalar_one_or_none() \
+        if a.custodian_user_id else None
+    return AssetOut.model_validate(a).model_copy(update={"custodian_name": name})
+
+
+def _check_custodian(db: Session, user_id: uuid.UUID | None) -> None:
+    if user_id is not None:
+        u = db.get(User, user_id)
+        if u is None or u.status != "active":
+            raise bad_request("Penanggung jawab aset tidak ditemukan atau tidak aktif")
 
 
 @router.get("/assets/{asset_id}", response_model=AssetOut)
 def get_asset(asset_id: uuid.UUID, _: User = Depends(require_any("inventory.read", "maintenance.read")),
-              db: Session = Depends(get_db)) -> Asset:
+              db: Session = Depends(get_db)) -> AssetOut:
     a = db.get(Asset, asset_id)
     if not a:
         raise not_found("Aset")
-    return a
+    return asset_out(db, a)
 
 
 @router.post("/assets", response_model=AssetOut, status_code=201)
-def create_asset(body: AssetIn, _: User = Depends(require("inventory.manage")), db: Session = Depends(get_db)) -> Asset:
+def create_asset(body: AssetIn, _: User = Depends(require("inventory.manage")), db: Session = Depends(get_db)) -> AssetOut:
+    _check_custodian(db, body.custodian_user_id)
     a = Asset(id=uuid.uuid4(), **body.model_dump())
     db.add(a)
     try:
@@ -386,15 +405,16 @@ def create_asset(body: AssetIn, _: User = Depends(require("inventory.manage")), 
     except IntegrityError as exc:
         db.rollback()
         raise conflict("Tag aset sudah digunakan") from exc
-    return a
+    return asset_out(db, a)
 
 
 @router.put("/assets/{asset_id}", response_model=AssetOut)
 def update_asset(asset_id: uuid.UUID, body: AssetIn, _: User = Depends(require("inventory.manage")),
-                 db: Session = Depends(get_db)) -> Asset:
+                 db: Session = Depends(get_db)) -> AssetOut:
     a = db.get(Asset, asset_id)
     if not a:
         raise not_found("Aset")
+    _check_custodian(db, body.custodian_user_id)
     for k, v in body.model_dump().items():
         setattr(a, k, v)
     try:
@@ -402,7 +422,7 @@ def update_asset(asset_id: uuid.UUID, body: AssetIn, _: User = Depends(require("
     except IntegrityError as exc:
         db.rollback()
         raise conflict("Tag aset sudah digunakan") from exc
-    return a
+    return asset_out(db, a)
 
 
 @router.get("/summary")

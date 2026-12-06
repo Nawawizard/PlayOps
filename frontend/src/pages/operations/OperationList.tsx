@@ -5,7 +5,7 @@ import { useFieldArray, useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { DataTable, FilterBar, Pager } from "@/components/DataTable";
-import { Button, Card, Field, Input, Modal, PageHeader, Select, StatusBadge, Textarea } from "@/components/ui";
+import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, StatusBadge, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtDate, fmtNum, label, LABELS, today } from "@/lib/format";
@@ -14,6 +14,7 @@ import { useAction, useMaster, usePaged } from "@/lib/hooks";
 const schema = z.object({
   report_date: z.string().min(1), zone_id: z.string().min(1, "Pilih zona"), shift: z.string(), condition: z.string(),
   visitor_count: z.string().optional(), staff_on_duty: z.string().optional(), summary: z.string().min(1, "Ringkasan wajib diisi"), notes: z.string().optional(),
+  department_id: z.string().optional(), follow_up_required: z.boolean(),
   issues: z.array(z.object({ description: z.string().min(1, "Isi kendala"), severity: z.string(), follow_up_action: z.string().optional() })),
 });
 type V = z.infer<typeof schema>;
@@ -22,14 +23,16 @@ function ReportForm({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { user } = useAuth();
   const nav = useNavigate();
   const zones = useMaster("zones");
+  const depts = useMaster("departments");
   const myZones = user?.role.data_scope === "all" || user?.role.data_scope === "department" ? zones.data : zones.data?.filter((z) => user?.zones.some((u) => u.id === z.id));
   const { register, handleSubmit, control, formState } = useForm<V>({
     resolver: zodResolver(schema),
-    defaultValues: { report_date: today(), zone_id: user?.zones[0]?.id ?? "", shift: "full_day", condition: "normal", summary: "", issues: [] },
+    defaultValues: { report_date: today(), zone_id: user?.zones[0]?.id ?? "", shift: "full_day", condition: "normal", summary: "", issues: [],
+      department_id: user?.department?.id ?? "", follow_up_required: false },
   });
   const { fields, append, remove } = useFieldArray({ control, name: "issues" });
   const save = useAction((v: V) => api.post("/operations/reports", {
-    ...v, visitor_count: v.visitor_count ? Number(v.visitor_count) : null, staff_on_duty: v.staff_on_duty ? Number(v.staff_on_duty) : null, notes: v.notes || null,
+    ...v, visitor_count: v.visitor_count ? Number(v.visitor_count) : null, staff_on_duty: v.staff_on_duty ? Number(v.staff_on_duty) : null, notes: v.notes || null, department_id: v.department_id || null,
     issues: v.issues.map((i) => ({ ...i, follow_up_action: i.follow_up_action || null })),
   }), { success: "Laporan disimpan sebagai draft", invalidate: [["operations"]], onSuccess: (r: any) => { onClose(); nav(`/operations/${r.id}`); } });
   return (
@@ -38,12 +41,14 @@ function ReportForm({ open, onClose }: { open: boolean; onClose: () => void }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Tanggal"><Input type="date" max={today()} {...register("report_date")} /></Field>
         <Field label="Zona" error={formState.errors.zone_id?.message}><Select {...register("zone_id")}><option value="">—</option>{myZones?.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</Select></Field>
+        <Field label="Departemen"><Select {...register("department_id")}><option value="">—</option>{depts.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></Field>
         <Field label="Shift"><Select {...register("shift")}>{Object.entries(LABELS.shift).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
         <Field label="Kondisi operasional"><Select {...register("condition")}>{Object.entries(LABELS.condition).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
         <Field label="Jumlah pengunjung"><Input type="number" min={0} inputMode="numeric" {...register("visitor_count")} /></Field>
         <Field label="Petugas bertugas"><Input type="number" min={0} inputMode="numeric" {...register("staff_on_duty")} /></Field>
         <Field label="Ringkasan operasional" error={formState.errors.summary?.message} className="sm:col-span-2"><Textarea {...register("summary")} /></Field>
         <Field label="Catatan" className="sm:col-span-2"><Textarea {...register("notes")} /></Field>
+        <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" className="size-4 accent-brand-600" {...register("follow_up_required")} />Perlu tindak lanjut atasan</label>
       </div>
       <h4 className="mt-5 mb-2 text-sm font-bold">Kendala & tindak lanjut</h4>
       <div className="space-y-3">
@@ -86,7 +91,7 @@ export default function OperationList() {
           { key: "s", header: "Shift", render: (r) => label("shift", r.shift) },
           { key: "c", header: "Kondisi", render: (r) => <StatusBadge value={r.condition} text={label("condition", r.condition)} /> },
           { key: "v", header: "Pengunjung", render: (r) => fmtNum(r.visitor_count) },
-          { key: "i", header: "Kendala", render: (r) => r.issues.length },
+          { key: "i", header: "Kendala", render: (r) => <span>{r.issues.length}{r.follow_up_required && <Badge tone="amber" className="ml-2">Tindak lanjut</Badge>}</span> },
           { key: "st", header: "Status", render: (r) => <StatusBadge value={r.status} text={label("report", r.status)} /> },
           { key: "by", header: "Pelapor", hideOnMobile: true, render: (r) => r.created_by_name ?? "—" },
         ]} />

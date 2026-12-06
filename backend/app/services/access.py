@@ -18,7 +18,7 @@ from app.models.event import Event, EventTeamMember
 from app.models.maintenance import MaintenanceTicket, WorkOrder
 from app.models.operations import OperationalReport
 from app.models.org import User
-from app.models.task import Task, task_assignees
+from app.models.task import Task, task_assignees, task_watchers
 
 
 def _in_zones(col: Any, user: User) -> ColumnElement[bool]:
@@ -38,7 +38,8 @@ def task_filter(user: User) -> ColumnElement[bool]:
     assigned = exists().where(task_assignees.c.task_id == Task.id, task_assignees.c.user_id == user.id)
     on_team = and_(Task.event_id.is_not(None), exists().where(EventTeamMember.event_id == Task.event_id,
                                                               EventTeamMember.user_id == user.id))
-    own = or_(assigned, Task.created_by == user.id, on_team)
+    shared = exists().where(task_watchers.c.task_id == Task.id, task_watchers.c.user_id == user.id)
+    own = or_(assigned, shared, Task.created_by == user.id, on_team)
     if scope == "department":
         return or_(own, _dept(Task.department_id, user))
     if scope == "zone":
@@ -183,6 +184,7 @@ def entity_watchers(db: Session, entity_type: str, obj: object) -> list[uuid.UUI
     ids: list[uuid.UUID | None] = [getattr(obj, "created_by", None)]
     if isinstance(obj, Task):
         ids += [a.id for a in obj.assignees]
+        ids += [w.id for w in obj.watchers]
     elif isinstance(obj, Event):
         ids.append(obj.pic_user_id)
         ids += list(db.execute(select(EventTeamMember.user_id).where(EventTeamMember.event_id == obj.id)).scalars())

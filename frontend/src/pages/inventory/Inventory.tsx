@@ -122,7 +122,7 @@ function Opnames() {
 function Assets() {
   const { can } = useAuth();
   const zones = useMaster("zones");
-  const [f, setF] = useState({ q: "", status: "", zone_id: "" });
+  const [f, setF] = useState({ q: "", status: "", zone_id: "", condition: "" });
   const [edit, setEdit] = useState<any | null | undefined>(undefined);
   const q = usePaged<any>(["inventory", "assets"], "/inventory/assets", f);
   const set = (k: string, v: unknown) => { setF((x) => ({ ...x, [k]: v })); q.setPage(1); };
@@ -132,6 +132,7 @@ function Assets() {
         <Input placeholder="Cari tag / nama / seri" value={f.q} onChange={(e) => set("q", e.target.value)} />
         <Select value={f.status} onChange={(e) => set("status", e.target.value)}><option value="">Semua status</option>{Object.entries(LABELS.asset).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
         <Select value={f.zone_id} onChange={(e) => set("zone_id", e.target.value)}><option value="">Semua zona</option>{zones.data?.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</Select>
+        <Select value={f.condition} onChange={(e) => set("condition", e.target.value)}><option value="">Semua kondisi</option>{Object.entries(LABELS.assetCondition).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
         {can("inventory.manage") && <Button className="sm:ml-auto sm:w-auto!" icon={<Plus className="size-4" />} onClick={() => setEdit(null)}>Aset</Button>}
       </FilterBar>
       <DataTable rows={q.data?.items} loading={q.isLoading} onRowClick={can("inventory.manage") ? (a) => setEdit(a) : undefined} columns={[
@@ -139,6 +140,8 @@ function Assets() {
         { key: "zone", header: "Zona", render: (a) => nameOf(zones.data, a.zone_id) },
         { key: "brand", header: "Merek/Model", hideOnMobile: true, render: (a) => [a.brand, a.model].filter(Boolean).join(" ") || "—" },
         { key: "sn", header: "No. Seri", hideOnMobile: true, render: (a) => a.serial_number ?? "—" },
+        { key: "cond", header: "Kondisi", hideOnMobile: true, render: (a) => label("assetCondition", a.condition) },
+        { key: "cust", header: "Penanggung jawab", hideOnMobile: true, render: (a) => a.custodian_name ?? "—" },
         { key: "st", header: "Status", render: (a) => <StatusBadge value={a.status} text={label("asset", a.status)} /> },
       ]} />
       {q.data && <Pager page={q.page} size={q.data.size} total={q.data.total} onChange={q.setPage} />}

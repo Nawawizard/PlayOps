@@ -18,10 +18,13 @@ from app.models.org import Permission, Role, User
 SYSTEM_STATUSES: dict[str, list[tuple[str, str, str, str]]] = {
     # module: [(code, name, category, color)]
     "task": [
-        ("todo", "Belum Dikerjakan", "open", "#64748b"),
+        # Blueprint §4.4: Draft, Open, In Progress, Blocked, In Review, Completed, Cancelled
+        ("draft", "Draft", "open", "#94a3b8"),
+        ("open", "Terbuka", "open", "#64748b"),
         ("in_progress", "Sedang Dikerjakan", "in_progress", "#2563eb"),
-        ("on_hold", "Ditunda", "on_hold", "#d97706"),
-        ("done", "Selesai", "done", "#16a34a"),
+        ("blocked", "Terhambat", "on_hold", "#d97706"),
+        ("in_review", "Menunggu Review", "in_progress", "#7c3aed"),
+        ("completed", "Selesai", "done", "#16a34a"),
         ("cancelled", "Dibatalkan", "cancelled", "#94a3b8"),
     ],
     "event": [
@@ -37,8 +40,9 @@ SYSTEM_STATUSES: dict[str, list[tuple[str, str, str, str]]] = {
         ("open", "Dilaporkan", "open", "#dc2626"),
         ("assigned", "Ditugaskan", "open", "#0ea5e9"),
         ("in_progress", "Dikerjakan", "in_progress", "#2563eb"),
-        ("on_hold", "Tertunda", "on_hold", "#d97706"),
-        ("resolved", "Selesai Diperbaiki", "done", "#16a34a"),
+        ("waiting_parts", "Menunggu Suku Cadang", "on_hold", "#d97706"),
+        ("resolved", "Selesai Diperbaiki", "in_progress", "#16a34a"),
+        ("verified", "Terverifikasi", "done", "#0d9488"),
         ("closed", "Ditutup", "done", "#15803d"),
         ("cancelled", "Dibatalkan", "cancelled", "#94a3b8"),
     ],
@@ -90,13 +94,17 @@ def ensure_roles(db: Session, perms: dict[str, Permission]) -> None:
     db.flush()
 
 
+DEFAULT_STATUS = {"task": "open"}
+
+
 def ensure_statuses(db: Session) -> None:
     existing = {(s.module, s.code) for s in db.execute(select(StatusDefinition)).scalars()}
     for module, rows in SYSTEM_STATUSES.items():
         for i, (code, name, cat, color) in enumerate(rows):
             if (module, code) not in existing:
                 db.add(StatusDefinition(id=uuid.uuid4(), module=module, code=code, name=name, category=cat,
-                                        color=color, sort_order=i * 10, is_system=True, is_default=(i == 0)))
+                                        color=color, sort_order=(i + 1) * 10, is_system=True,
+                                        is_default=(code == DEFAULT_STATUS.get(module, rows[0][0]))))
     db.flush()
 
 

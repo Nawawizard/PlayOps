@@ -42,7 +42,7 @@ def test_task_lifecycle_and_visibility(client, f, db):
     r = client.patch(f"/api/v1/tasks/{t['id']}/checklist/{item}", headers=ha, json={"is_done": True})
     assert r.status_code == 200 and r.json()["is_done"]
     assert client.get(f"/api/v1/tasks/{t['id']}", headers=ha).json()["progress"] == 50
-    done = _status(db, "done")
+    done = _status(db, "completed")
     r = client.post(f"/api/v1/tasks/{t['id']}/status", headers=ha, json={"status_id": str(done.id), "note": "Beres"})
     assert r.status_code == 200
     assert r.json()["completed_at"] is not None and r.json()["progress"] == 100

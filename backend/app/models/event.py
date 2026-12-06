@@ -47,6 +47,11 @@ class Event(Base, Entity):
     expected_visitors: Mapped[int | None] = mapped_column()
     budget_approved: Mapped[bool] = mapped_column(Boolean, default=False)
     cancel_reason: Mapped[str | None] = mapped_column(Text)
+    # Blueprint §5.1: manager reviews and closes the event after evaluation; §4.2: archive.
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_at: Mapped[datetime | None] = mapped_column()
+    review_note: Mapped[str | None] = mapped_column(Text)
+    archived_at: Mapped[datetime | None] = mapped_column(index=True)
 
     event_type: Mapped[EventType | None] = relationship(lazy="joined")
     pic: Mapped[User | None] = relationship(lazy="joined", foreign_keys=[pic_user_id])

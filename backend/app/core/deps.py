@@ -1,3 +1,4 @@
+import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -9,7 +10,7 @@ from fastapi import Depends, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.context import RequestContext, get_context, set_context
 from app.core.db import get_db
@@ -18,6 +19,7 @@ from app.core.security import decode_access_token
 from app.models.org import User, UserSession
 
 bearer = HTTPBearer(auto_error=False)
+_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 
 
 class RequestContextMiddleware:
@@ -35,12 +37,23 @@ class RequestContextMiddleware:
         client = scope.get("client")
         ip = headers.get("x-forwarded-for", "").split(",")[0].strip() or (client[0] if client else None)
         reason = headers.get("x-change-reason")
+        # Correlation id (blueprint §9): accept a well-formed X-Request-ID from the proxy, otherwise generate one.
+        rid = headers.get("x-request-id", "")
+        request_id = rid if _REQUEST_ID.match(rid) else uuid.uuid4().hex
         set_context(RequestContext(
             ip_address=ip,
             user_agent=headers.get("user-agent"),
             reason=unquote(reason)[:1000] if reason else None,
+            request_id=request_id,
         ))
-        await self.app(scope, receive, send)
+
+        async def send_with_id(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                message.setdefault("headers", [])
+                message["headers"] = [*message["headers"], (b"x-request-id", request_id.encode())]
+            await send(message)
+
+        await self.app(scope, receive, send_with_id if scope["type"] == "http" else send)
 
 
 def _unauthorized(msg: str = "Sesi tidak valid, silakan login kembali") -> AppError:

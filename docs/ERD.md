@@ -39,7 +39,7 @@ erDiagram
   roles { string code UK; string name; string data_scope "all|department|zone|own"; bool is_system }
   permissions { string code UK; string module; string description }
   user_sessions { string refresh_token_hash UK; timestamptz expires_at; timestamptz revoked_at; string ip_address }
-  audit_logs { string action; string entity_type; string entity_id; jsonb before_json; jsonb after_json; text reason; string approval_status; timestamptz occurred_at }
+  audit_logs { string action; string entity_type; string entity_id; jsonb before_json; jsonb after_json; text reason; string approval_status; string request_id; timestamptz occurred_at }
   approval_requests { string request_type; string entity_type; uuid entity_id; jsonb payload; string status; timestamptz decided_at; text decision_note }
 ```
 
@@ -71,6 +71,8 @@ erDiagram
 erDiagram
   tasks ||--o{ task_assignees : ""
   users ||--o{ task_assignees : ""
+  tasks ||--o{ task_watchers : "shared with"
+  users ||--o{ task_watchers : ""
   tasks ||--o{ task_checklist_items : has
   tasks ||--o{ task_status_history : logs
   events |o--o{ tasks : "event_id"
@@ -88,8 +90,8 @@ erDiagram
   events ||--o{ event_status_history : logs
   users |o--o{ events : "pic_user_id"
 
-  tasks { string code UK; string title; timestamptz due_at; int progress; timestamptz completed_at }
-  events { string code UK; string name; string status "draft..completed|cancelled"; timestamptz start_at; timestamptz end_at; bool budget_approved; text cancel_reason }
+  tasks { string code UK; string title; timestamptz due_at; int progress; timestamptz completed_at; bool requires_review }
+  events { string code UK; string name; string status "draft..completed|cancelled"; timestamptz start_at; timestamptz end_at; bool budget_approved; text cancel_reason; uuid reviewed_by; text review_note; timestamptz archived_at }
   event_budget_items { string category; numeric planned_amount; numeric actual_amount }
   event_checklist_items { string phase "preparation|execution|closing"; bool is_done }
 ```
@@ -131,6 +133,9 @@ erDiagram
   zones ||--o{ operational_reports : "per date+shift (unique)"
   operational_reports ||--o{ operational_issues : issues
   operational_issues |o--o| maintenance_tickets : escalated
+  operational_issues |o--o| tasks : "follow-up task"
+  departments |o--o{ operational_reports : ""
+  users |o--o{ assets : custodian
   assets |o--o{ maintenance_tickets : "damage reports"
   maintenance_tickets |o--o{ work_orders : "corrective"
   maintenance_schedules |o--o{ work_orders : "preventive"
@@ -141,8 +146,8 @@ erDiagram
   users |o--o{ work_orders : technician
   users |o--o{ maintenance_tickets : technician
 
-  operational_reports { date report_date; string shift; string condition; int visitor_count; string status "draft|submitted|reviewed" }
-  maintenance_tickets { string code UK; string severity; string status "open..closed|cancelled"; text resolution; bool asset_out_of_service }
+  operational_reports { date report_date; string shift; string condition; int visitor_count; string status "draft|submitted|reviewed"; bool follow_up_required }
+  maintenance_tickets { string code UK; string severity; string status "open..verified..closed|cancelled"; text resolution; uuid verified_by; timestamptz verified_at; bool asset_out_of_service }
   work_orders { string code UK; string wo_type "corrective|preventive"; string status; numeric labor_hours; text actions_taken }
   maintenance_schedules { int frequency_days; date next_due_date; date last_done_date }
 ```

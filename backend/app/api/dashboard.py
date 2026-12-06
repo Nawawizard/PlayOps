@@ -12,7 +12,7 @@ from app.models.audit import ApprovalRequest, AuditLog
 from app.models.common import Announcement, Notification
 from app.models.event import Event, EventTeamMember
 from app.models.inventory import Item
-from app.models.maintenance import MaintenanceTicket, WorkOrder
+from app.models.maintenance import TICKET_FINISHED, MaintenanceTicket, WorkOrder
 from app.models.master import Priority, StatusDefinition
 from app.models.operations import OperationalReport
 from app.models.org import User, Zone
@@ -20,7 +20,7 @@ from app.models.task import Task, task_assignees
 from app.services import access
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
-OPEN_T = ("resolved", "closed", "cancelled")
+OPEN_T = TICKET_FINISHED
 
 
 def _event(e: Event) -> dict:

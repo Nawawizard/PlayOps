@@ -23,6 +23,7 @@ from app.schemas.task import (
     TaskOut,
     TaskStatusIn,
     TaskUpdate,
+    WatchersIn,
 )
 from app.services import access
 from app.services.notifications import notify
@@ -82,11 +83,11 @@ def create(body: TaskCreate, user: User = Depends(require("task.create")), db: S
         ev = access.get_event(db, user, body.event_id)
         if not access.can_manage_event(db, user, ev) and not access.is_event_team(db, user, ev):
             raise forbidden("Anda bukan tim event ini")
-    data = body.model_dump(exclude={"title", "assignee_ids", "checklist", "status_id"})
+    data = body.model_dump(exclude={"title", "assignee_ids", "watcher_ids", "checklist", "status_id"})
     if user.role.data_scope == "department" and not data.get("department_id"):
         data["department_id"] = user.department_id
     task = create_task(db, title=body.title, assignee_ids=body.assignee_ids, checklist=body.checklist,
-                       status_id=body.status_id, **data)
+                       status_id=body.status_id, watcher_ids=body.watcher_ids, **data)
     db.commit()
     return out(db, db.get(Task, task.id))
 
@@ -119,7 +120,8 @@ def set_status(task_id: uuid.UUID, body: TaskStatusIn, user: User = Depends(get_
     task = access.get_task(db, user, task_id)
     if not (access.is_assignee(user, task) or access.can_manage_task(user, task)):
         raise forbidden("Hanya penerima tugas atau atasan yang dapat mengubah status")
-    change_status(db, task, body.status_id, body.note, body.progress)
+    can_review = access.can_manage_task(user, task) and not access.is_assignee(user, task)
+    change_status(db, task, body.status_id, body.note, body.progress, can_review=can_review)
     db.commit()
     return out(db, task)
 
@@ -134,6 +136,22 @@ def set_assignees(task_id: uuid.UUID, body: AssigneesIn, user: User = Depends(ge
     task.assignees = active_users(db, body.assignee_ids)
     added = [a.id for a in task.assignees if a.id not in before]
     notify(db, added, "task_assigned", f"Anda ditugaskan: {task.title}", body=task.code,
+           link=f"/tasks/{task.id}", entity_type="task", entity_id=task.id, exclude=user.id)
+    db.commit()
+    return out(db, task)
+
+
+@router.put("/{task_id}/watchers", response_model=TaskOut)
+def set_watchers(task_id: uuid.UUID, body: WatchersIn, user: User = Depends(get_current_user),
+                 db: Session = Depends(get_db)) -> TaskOut:
+    """Share a task with colleagues who are not assignees (Blueprint §3)."""
+    task = access.get_task(db, user, task_id)
+    if not access.can_manage_task(user, task):
+        raise forbidden()
+    before = {w.id for w in task.watchers}
+    task.watchers = active_users(db, body.watcher_ids)
+    added = [w.id for w in task.watchers if w.id not in before]
+    notify(db, added, "task_shared", f"Tugas dibagikan kepada Anda: {task.title}", body=task.code,
            link=f"/tasks/{task.id}", entity_type="task", entity_id=task.id, exclude=user.id)
     db.commit()
     return out(db, task)

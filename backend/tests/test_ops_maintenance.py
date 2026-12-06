@@ -87,6 +87,24 @@ def test_maintenance_ticket_to_work_order_with_materials(client, f, db):
                     json={"to_status": "resolved", "resolution": "Gearbox normal"})
     assert r.json()["status"] == "resolved"
     db.refresh(asset)
+    assert asset.status == "maintenance"  # back in service only after verification
+    # the technician cannot verify their own repair
+    assert client.post(f"/api/v1/maintenance/tickets/{tk['id']}/transition", headers=ht,
+                       json={"to_status": "verified"}).status_code == 403
+    # sending back for rework needs a note
+    assert client.post(f"/api/v1/maintenance/tickets/{tk['id']}/transition", headers=hm,
+                       json={"to_status": "in_progress"}).status_code == 400
+    r = client.post(f"/api/v1/maintenance/tickets/{tk['id']}/transition", headers=hm,
+                    json={"to_status": "in_progress", "note": "Masih bunyi"})
+    assert r.json()["status"] == "in_progress" and r.json()["resolved_at"] is None
+    client.post(f"/api/v1/maintenance/tickets/{tk['id']}/transition", headers=ht,
+                json={"to_status": "resolved", "resolution": "Bearing diganti"})
+    assert client.post(f"/api/v1/maintenance/tickets/{tk['id']}/transition", headers=hm,
+                       json={"to_status": "closed"}).status_code == 400  # must be verified first
+    r = client.post(f"/api/v1/maintenance/tickets/{tk['id']}/transition", headers=hm, json={"to_status": "verified"})
+    assert r.status_code == 200, r.text
+    assert r.json()["verified_by"] == str(mgr.id) and r.json()["verifier_name"]
+    db.refresh(asset)
     assert asset.status == "operational"
     assert client.post(f"/api/v1/maintenance/tickets/{tk['id']}/transition", headers=ht,
                        json={"to_status": "closed"}).status_code == 403

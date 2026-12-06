@@ -19,6 +19,7 @@ class AuditLogOut(ORM):
     reason: str | None
     approval_status: str | None
     ip_address: str | None
+    request_id: str | None = None
     occurred_at: datetime
 
 

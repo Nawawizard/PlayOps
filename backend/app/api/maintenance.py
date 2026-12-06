@@ -10,7 +10,13 @@ from app.core.db import get_db
 from app.core.deps import get_current_user, require
 from app.core.errors import bad_request, forbidden, not_found
 from app.models.inventory import Asset, Item
-from app.models.maintenance import MaintenanceSchedule, MaintenanceTicket, WorkOrder, WorkOrderMaterial
+from app.models.maintenance import (
+    TICKET_FINISHED,
+    MaintenanceSchedule,
+    MaintenanceTicket,
+    WorkOrder,
+    WorkOrderMaterial,
+)
 from app.models.master import StorageLocation
 from app.models.org import User
 from app.schemas.common import Msg, Page
@@ -65,7 +71,7 @@ def list_tickets(q: str | None = None, status: str | None = None, severity: str 
     if status:
         stmt = stmt.where(MaintenanceTicket.status.in_(status.split(",")))
     if open_only:
-        stmt = stmt.where(MaintenanceTicket.status.not_in(("resolved", "closed", "cancelled")))
+        stmt = stmt.where(MaintenanceTicket.status.not_in(TICKET_FINISHED))
     if severity:
         stmt = stmt.where(MaintenanceTicket.severity == severity)
     if asset_id:
@@ -106,7 +112,7 @@ def update_ticket(ticket_id: uuid.UUID, body: TicketUpdate, user: User = Depends
 def assign(ticket_id: uuid.UUID, body: AssignIn, user: User = Depends(require("maintenance.manage")),
            db: Session = Depends(get_db)) -> TicketOut:
     t = _ticket(db, user, ticket_id)
-    if t.status in ("resolved", "closed", "cancelled"):
+    if t.status in TICKET_FINISHED:
         raise bad_request("Tiket sudah selesai")
     _technician(db, body.technician_id)
     t.technician_id = body.technician_id
@@ -125,9 +131,10 @@ def transition(ticket_id: uuid.UUID, body: TicketTransitionIn, user: User = Depe
     t = _ticket(db, user, ticket_id)
     manage = "maintenance.manage" in user.permission_codes
     is_tech = t.technician_id == user.id and "maintenance.work" in user.permission_codes
-    if body.to_status == "closed" or body.to_status == "cancelled" or body.to_status == "open":
+    sent_back = t.status == "resolved" and body.to_status == "in_progress"
+    if body.to_status in ("verified", "closed", "cancelled", "open") or sent_back:
         if not manage:
-            raise forbidden("Hanya koordinator maintenance yang dapat menutup/membatalkan tiket")
+            raise forbidden("Hanya koordinator maintenance yang dapat memverifikasi, menutup atau membatalkan tiket")
     elif not (manage or is_tech):
         raise forbidden()
     svc.transition_ticket(db, t, body.to_status, body.note, body.resolution)

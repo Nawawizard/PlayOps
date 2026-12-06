@@ -56,7 +56,7 @@ export function Field({ label, error, hint, children, className }: { label: stri
 const toneCls: Record<string, string> = {
   slate: "bg-slate-100 text-slate-700", sky: "bg-sky-50 text-sky-700", blue: "bg-brand-50 text-brand-700",
   indigo: "bg-indigo-50 text-indigo-700", amber: "bg-amber-50 text-amber-800", green: "bg-emerald-50 text-emerald-700",
-  red: "bg-red-50 text-red-700",
+  red: "bg-red-50 text-red-700", teal: "bg-teal-50 text-teal-700",
 };
 
 export function Badge({ tone, color, children, className }: { tone?: string; color?: string; children: ReactNode; className?: string }) {

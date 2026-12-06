@@ -2,7 +2,22 @@
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/). Versi mengikuti SemVer.
 
-## [Unreleased] — 0.1.0
+## [Unreleased]
+
+### Changed — penyelarasan Blueprint v1.0 (migrasi `0002`)
+- Status tugas mengikuti blueprint: Draft, Terbuka, Sedang Dikerjakan, Terhambat, Menunggu
+  Review, Selesai, Dibatalkan. Tugas dapat ditandai **perlu review**.
+- Status tiket maintenance: Menunggu Suku Cadang menggantikan Tertunda; tahap baru
+  **Terverifikasi** sebelum Ditutup. Aset kembali beroperasi setelah verifikasi.
+
+### Added
+- Tugas dapat **dibagikan** ke karyawan lain (watcher).
+- Aset: kondisi fisik dan penanggung jawab, beserta filter.
+- Laporan operasional: departemen, penanda perlu tindak lanjut, konversi kendala → tugas.
+- Event: review manajer, arsip dan buka arsip; filter "Arsip" di daftar event.
+- `X-Request-ID` pada setiap request, disimpan di audit log dan dapat difilter.
+
+## 0.1.0 — rilis awal (belum di-deploy)
 
 ### Added
 - **Fondasi backend:** FastAPI modular monolith, 49 tabel PostgreSQL dengan migrasi Alembic

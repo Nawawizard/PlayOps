@@ -15,6 +15,14 @@ task_assignees = Table(
     Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True),
 )
 
+# Blueprint §3: staff can also see tasks explicitly shared with them (followers, not assignees).
+task_watchers = Table(
+    "task_watchers",
+    Base.metadata,
+    Column("task_id", ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True),
+    Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
+
 
 class Task(Base, Entity):
     __tablename__ = "tasks"
@@ -41,11 +49,14 @@ class Task(Base, Entity):
     due_at: Mapped[datetime | None] = mapped_column()
     completed_at: Mapped[datetime | None] = mapped_column()
     progress: Mapped[int] = mapped_column(default=0)
+    # Blueprint §5.3: completion must pass through "In Review" and be verified by a supervisor/manager.
+    requires_review: Mapped[bool] = mapped_column(Boolean, default=False)
 
     status: Mapped[StatusDefinition] = relationship(lazy="joined")
     priority: Mapped[Priority | None] = relationship(lazy="joined")
     task_type: Mapped[TaskType | None] = relationship(lazy="joined")
     assignees: Mapped[list[User]] = relationship(secondary=task_assignees, lazy="selectin")
+    watchers: Mapped[list[User]] = relationship(secondary=task_watchers, lazy="selectin")
     checklist: Mapped[list["TaskChecklistItem"]] = relationship(
         lazy="selectin", cascade="all, delete-orphan", order_by="TaskChecklistItem.sort_order"
     )

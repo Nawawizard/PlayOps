@@ -52,6 +52,8 @@ class TaskOut(ORM):
     completed_at: datetime | None
     progress: int
     assignees: list[UserRef]
+    watchers: list[UserRef] = []
+    requires_review: bool = False
     checklist: list[ChecklistItemOut]
     is_overdue: bool = False
     created_at: datetime
@@ -74,6 +76,8 @@ class TaskCreate(BaseModel):
     start_at: datetime | None = None
     due_at: datetime | None = None
     assignee_ids: list[uuid.UUID] = []
+    watcher_ids: list[uuid.UUID] = []
+    requires_review: bool = False
     checklist: list[str] = []
 
 
@@ -86,6 +90,7 @@ class TaskUpdate(BaseModel):
     zone_id: uuid.UUID | None = None
     start_at: datetime | None = None
     due_at: datetime | None = None
+    requires_review: bool | None = None
 
 
 class TaskStatusIn(BaseModel):
@@ -96,6 +101,10 @@ class TaskStatusIn(BaseModel):
 
 class AssigneesIn(BaseModel):
     assignee_ids: list[uuid.UUID]
+
+
+class WatchersIn(BaseModel):
+    watcher_ids: list[uuid.UUID]
 
 
 class ChecklistIn(BaseModel):

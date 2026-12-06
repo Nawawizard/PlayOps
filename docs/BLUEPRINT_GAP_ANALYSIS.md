@@ -15,21 +15,23 @@ Draft→…→Completed/Cancelled; Docker Compose di VPS; backup + uji restore; 
 
 ## Selisih
 
+Batch 1 (migrasi `0002`, D-017–D-019) menutup G1, G2, G3, G4, G6, G10 dan G13.
+
 | # | Blueprint | Kondisi saat ini | Status | Rencana |
 |---|---|---|---|---|
-| G1 | §4.4 Status tugas default: Draft, Open, In Progress, Blocked, In Review, Completed, Cancelled; §5.3 verifikasi In Review oleh supervisor/manager | Status default: Belum Dikerjakan, Sedang Dikerjakan, Ditunda, Selesai, Dibatalkan | ❌ | Ganti status default sesuai blueprint; tugas yang memerlukan review hanya dapat diselesaikan oleh pemegang `task.manage` |
-| G2 | §4.6 Status maintenance: Reported, Assigned, In Progress, Waiting for Parts, Resolved, Verified, Closed; §5.4 verifikasi sebelum ditutup | Tanpa *Waiting for Parts* dan *Verified* (ada *on_hold*) | 🟡 | Tambah status Menunggu Suku Cadang & Terverifikasi; penutupan harus melalui verifikasi oleh pihak berwenang (bukan teknisi yang mengerjakan) |
-| G3 | §4.3/§11 Asset: kondisi dan penanggung jawab (custodian) | Asset punya status operasional, belum kondisi & penanggung jawab | 🟡 | Tambah `condition` dan `custodian_user_id` + UI |
-| G4 | §4.10/§7.3 Audit menyimpan `request_id` (correlation ID) | Belum ada | ❌ | Middleware membuat/menerima `X-Request-ID`, disimpan di audit log & dikembalikan di header |
+| G1 | §4.4 Status tugas default: Draft, Open, In Progress, Blocked, In Review, Completed, Cancelled; §5.3 verifikasi In Review oleh supervisor/manager | Status default: Belum Dikerjakan, Sedang Dikerjakan, Ditunda, Selesai, Dibatalkan | ✅ | Ganti status default sesuai blueprint; tugas yang memerlukan review hanya dapat diselesaikan oleh pemegang `task.manage` |
+| G2 | §4.6 Status maintenance: Reported, Assigned, In Progress, Waiting for Parts, Resolved, Verified, Closed; §5.4 verifikasi sebelum ditutup | Tanpa *Waiting for Parts* dan *Verified* (ada *on_hold*) | ✅ | Tambah status Menunggu Suku Cadang & Terverifikasi; penutupan harus melalui verifikasi oleh pihak berwenang (bukan teknisi yang mengerjakan) |
+| G3 | §4.3/§11 Asset: kondisi dan penanggung jawab (custodian) | Asset punya status operasional, belum kondisi & penanggung jawab | ✅ | Tambah `condition` dan `custodian_user_id` + UI |
+| G4 | §4.10/§7.3 Audit menyimpan `request_id` (correlation ID) | Belum ada | ✅ | Middleware membuat/menerima `X-Request-ID`, disimpan di audit log & dikembalikan di header |
 | G5 | §7.1 Notifikasi stok mencapai batas minimum | Hanya filter "stok kritis" | ❌ | Notifikasi ke pemegang `inventory.transact`/`inventory.approve` saat posting membuat stok ≤ minimum |
-| G6 | §4.5/§15.7 Laporan operasional per zona **atau departemen**, penanda perlu tindak lanjut, konversi ke **task** atau ticket | Per zona; konversi hanya ke ticket maintenance | 🟡 | Tambah departemen & `follow_up_required`; tombol konversi kendala → tugas |
+| G6 | §4.5/§15.7 Laporan operasional per zona **atau departemen**, penanda perlu tindak lanjut, konversi ke **task** atau ticket | Per zona; konversi hanya ke ticket maintenance | ✅ | Tambah departemen & `follow_up_required`; tombol konversi kendala → tugas |
 | G7 | §4.9/§15.11 Filter laporan: zona, departemen, PIC, kategori, status; ekspor mencantumkan filter | Sebagian besar laporan hanya filter periode | 🟡 | Tambah filter per laporan + cetak filter di Excel/PDF |
 | G8 | §4.1/§15.2 Dashboard manager: filter periode/departemen/zona/status/PIC, kalender event & deadline, feed aktivitas terbaru | Kartu KPI, ringkasan zona, aktivitas per karyawan | 🟡 | Tambah filter, kalender, feed aktivitas |
 | G9 | §15.6 Board tugas per status (kanban), kalender deadline, aksi cepat (mulai/blokir/ajukan review/selesai) | Daftar tugas | ❌ | Tambah tampilan board + aksi cepat |
-| G10 | §3 Staff melihat tugas yang **dibagikan** kepadanya | Hanya dibuat/ditugaskan | ❌ | Tambah "pengikut/dibagikan ke" pada tugas |
+| G10 | §3 Staff melihat tugas yang **dibagikan** kepadanya | Hanya dibuat/ditugaskan | ✅ | Tambah "pengikut/dibagikan ke" pada tugas |
 | G11 | §4.8/§15.10 Diskusi event hanya untuk anggota tim & pihak berwenang | Komentar event terlihat semua pemegang `event.read` | 🟡 | Batasi diskusi event ke tim, PIC, pembuat, dan cakupan manajer/supervisor |
 | G12 | §15.1 Login: tampil/sembunyikan password; pesan gagal tidak membocorkan keberadaan akun; §6 rate limiting login | Pesan "akun dikunci" muncul sebelum password diverifikasi; tanpa batas per-IP | 🟡 | Pesan seragam, tombol tampilkan password, rate limit per IP |
-| G13 | §4.2 Mengarsipkan event; §5.1 manager meninjau & menutup event setelah evaluasi | Belum ada arsip/penutupan | ❌ | Tambah arsip (event selesai/batal) dan penanda "ditinjau" oleh manager |
+| G13 | §4.2 Mengarsipkan event; §5.1 manager meninjau & menutup event setelah evaluasi | Belum ada arsip/penutupan | ✅ | Tambah arsip (event selesai/batal) dan penanda "ditinjau" oleh manager |
 | G14 | Lampiran A / §19: seed contoh master data yang dapat diganti | Tidak ada seed contoh | ❌ | Perintah `python -m app.cli seed-sample` (opsional, hanya untuk dev/staging) |
 | G15 | §18.1 Concurrency test dua pengguna transaksi stok bersamaan | Dikunci di kode, belum ada test konkuren | 🟡 | Tambah test konkuren |
 | G16 | §7.2 Laporan terjadwal harian/mingguan/bulanan di dashboard | Belum | ❌ | Ringkasan periodik di dashboard (pengiriman eksternal menunggu keputusan) |

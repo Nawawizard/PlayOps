@@ -6,6 +6,7 @@ import { DataTable } from "@/components/DataTable";
 import { AuditHistory, Attachments, Comments, ReasonDialog, UserSelect } from "@/components/shared";
 import { Badge, Button, Card, Empty, ErrorBox, Field, Input, KV, Modal, PageHeader, Select, Spinner, StatusBadge, Tabs, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { fmtDateTime, fmtMoney, fmtNum, fromLocalInput, label } from "@/lib/format";
 import { nameOf, useAction, useMaster, useUsers } from "@/lib/hooks";
 import type { EventT, Task } from "@/lib/types";
@@ -262,6 +263,12 @@ export default function EventDetail() {
   const [tab, setTab] = useState("team");
   const [editing, setEditing] = useState(false);
   const [move, setMove] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const { user, can } = useAuth();
+  const evInv = [["events"], ["dashboard"]];
+  const review = useAction((note: string) => api.post(`/events/${id}/review`, { note }), { success: "Event direview", invalidate: evInv, onSuccess: () => setReviewing(false) });
+  const archive = useAction(() => api.post(`/events/${id}/archive`), { success: "Event diarsipkan", invalidate: evInv });
+  const unarchive = useAction(() => api.post(`/events/${id}/unarchive`), { success: "Event dikembalikan dari arsip", invalidate: evInv });
   const transition = useAction((note: string) => api.post(`/events/${id}/transition`, { to_status: move, note: note || null }), {
     invalidate: [["events"], ["approvals"], ["dashboard"]], onSuccess: (r: any) => { setMove(null); if (r.result === "pending_approval") alert("Perubahan ke Direncanakan menunggu approval manajer."); },
   });
@@ -270,12 +277,19 @@ export default function EventDetail() {
   return (
     <div>
       <PageHeader title={ev.name} subtitle={<span className="flex flex-wrap items-center gap-2">{ev.code}<StatusBadge value={ev.status} text={label("event", ev.status)} />{ev.pending_approval && <Badge tone="amber">Menunggu approval</Badge>}{ev.budget_approved && <Badge tone="green">Anggaran disetujui</Badge>}</span>}
-        actions={ev.can_manage && !["completed", "cancelled"].includes(ev.status) && <>
+        actions={ev.archived_at ? (ev.can_manage && <Button variant="secondary" loading={unarchive.isPending} onClick={() => unarchive.mutate()}>Buka arsip</Button>)
+          : ["completed", "cancelled"].includes(ev.status) ? <>
+            {ev.status === "completed" && !ev.reviewed_at && can("event.approve") && ev.pic_user_id !== user?.id && <Button onClick={() => setReviewing(true)}>Review event</Button>}
+            {ev.can_manage && (ev.status === "cancelled" || ev.reviewed_at) && <Button variant="secondary" loading={archive.isPending} onClick={() => confirm("Arsipkan event ini? Event arsip hanya dapat dibaca.") && archive.mutate()}>Arsipkan</Button>}
+          </> : ev.can_manage && <>
           {(NEXT[ev.status] ?? []).map((s) => <Button key={s} variant={FLOW.indexOf(s) > FLOW.indexOf(ev.status) ? "primary" : "secondary"} onClick={() => setMove(s)} disabled={!!ev.pending_approval}>{FLOW.indexOf(s) > FLOW.indexOf(ev.status) ? "→ " : "← "}{label("event", s)}</Button>)}
           <Button variant="secondary" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Ubah</Button>
           <Button variant="ghost" onClick={() => setMove("cancelled")}>Batalkan</Button>
         </>} />
       <Stepper status={ev.status} />
+      {ev.archived_at && <div className="mb-4 rounded-lg bg-slate-100 px-4 py-3 text-sm">Event diarsipkan {fmtDateTime(ev.archived_at)} — hanya dapat dibaca.</div>}
+      {ev.status === "completed" && !ev.reviewed_at && <div className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">Event selesai dan menunggu review manajer sebelum dapat diarsipkan.</div>}
+      {ev.reviewed_at && <div className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm"><b>Review manajer</b> ({fmtDateTime(ev.reviewed_at)}): {ev.review_note}</div>}
       {ev.status === "cancelled" && <div className="mb-4 rounded-lg bg-slate-100 px-4 py-3 text-sm">Dibatalkan: {ev.cancel_reason}</div>}
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
@@ -311,6 +325,8 @@ export default function EventDetail() {
         </div>
       </div>
       <EventForm open={editing} onClose={() => setEditing(false)} ev={ev} />
+      <ReasonDialog open={reviewing} onClose={() => setReviewing(false)} title="Review event" message="Tuliskan evaluasi singkat hasil event." requireReason
+        confirmLabel="Simpan review" loading={review.isPending} onConfirm={(note) => review.mutate(note)} />
       <ReasonDialog open={!!move} onClose={() => setMove(null)} title={`Ubah status ke ${label("event", move)}`} requireReason={move === "cancelled"} danger={move === "cancelled"}
         loading={transition.isPending} onConfirm={(r) => transition.mutate(r)}
         message={move === "ready" ? "Sistem memeriksa checklist persiapan dan reservasi barang sebelum event dinyatakan siap." : undefined} />

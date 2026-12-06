@@ -29,9 +29,10 @@ export const today = () => toLocalInput(new Date().toISOString()).slice(0, 10);
 
 export const LABELS: Record<string, Record<string, string>> = {
   event: { draft: "Draft", planned: "Direncanakan", preparation: "Persiapan", ready: "Siap", ongoing: "Berlangsung", completed: "Selesai", cancelled: "Dibatalkan" },
-  ticket: { open: "Dilaporkan", assigned: "Ditugaskan", in_progress: "Dikerjakan", on_hold: "Tertunda", resolved: "Selesai Diperbaiki", closed: "Ditutup", cancelled: "Dibatalkan" },
+  ticket: { open: "Dilaporkan", assigned: "Ditugaskan", in_progress: "Dikerjakan", waiting_parts: "Menunggu Suku Cadang", resolved: "Selesai Diperbaiki", verified: "Terverifikasi", closed: "Ditutup", cancelled: "Dibatalkan" },
   wo: { planned: "Direncanakan", in_progress: "Dikerjakan", completed: "Selesai", cancelled: "Dibatalkan" },
   report: { draft: "Draft", submitted: "Dikirim", reviewed: "Ditinjau" },
+  assetCondition: { good: "Baik", fair: "Cukup", poor: "Kurang", damaged: "Rusak" },
   condition: { normal: "Normal", minor_issue: "Kendala Ringan", major_issue: "Kendala Berat", closed: "Tutup" },
   shift: { morning: "Pagi", afternoon: "Siang", evening: "Malam", full_day: "Seharian" },
   severity: { low: "Rendah", medium: "Sedang", high: "Tinggi", critical: "Kritis" },
@@ -51,7 +52,7 @@ export const label = (group: string, v?: string | null) => (v ? LABELS[group]?.[
 
 export const TONE: Record<string, string> = {
   draft: "slate", planned: "sky", preparation: "indigo", ready: "blue", ongoing: "amber", completed: "green", cancelled: "slate",
-  open: "red", assigned: "sky", in_progress: "blue", on_hold: "amber", resolved: "green", closed: "green",
+  open: "red", assigned: "sky", in_progress: "blue", on_hold: "amber", waiting_parts: "amber", resolved: "teal", verified: "green", closed: "green",
   submitted: "blue", reviewed: "green", pending_approval: "amber", posted: "green", rejected: "red",
   pending: "amber", approved: "green", low: "slate", medium: "sky", high: "amber", critical: "red",
   normal: "green", minor_issue: "amber", major_issue: "red", operational: "green", maintenance: "amber", broken: "red", retired: "slate",

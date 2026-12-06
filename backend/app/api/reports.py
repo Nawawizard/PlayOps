@@ -16,7 +16,7 @@ from app.core.errors import forbidden
 from app.models.audit import AuditLog
 from app.models.event import Event, EventBudgetItem, EventEvaluation
 from app.models.inventory import Asset, Item, StockBalance, StockMovement, StockReservation, StockTransaction
-from app.models.maintenance import MaintenanceTicket, WorkOrder
+from app.models.maintenance import TICKET_FINISHED, MaintenanceTicket, WorkOrder
 from app.models.master import EventType, StatusDefinition
 from app.models.operations import OperationalIssue, OperationalReport
 from app.models.org import Department, User, Zone
@@ -253,7 +253,7 @@ def maintenance_report(date_from: date | None = None, date_to: date | None = Non
                   ("hours", "Waktu Penyelesaian (jam)")]],
               "rows": data,
               "summary": {"Jumlah tiket": len(data),
-                          "Tiket terbuka": sum(1 for d in data if d["status"] not in ("resolved", "closed", "cancelled")),
+                          "Tiket terbuka": sum(1 for d in data if d["status"] not in TICKET_FINISHED),
                           "Rata-rata waktu penyelesaian (jam)": round(sum(durations) / len(durations), 1) if durations else "-",
                           "Work order selesai": wo_done[0], "Total jam kerja": wo_done[1]}}
     return _respond(db, user, report, format, "maintenance")

@@ -14,7 +14,7 @@ const ENTITIES = ["users", "roles", "tasks", "events", "event_budget_items", "ev
 function Logs() {
   const [sp] = useSearchParams();
   const users = useUsers();
-  const [f, setF] = useState({ actor_user_id: sp.get("actor") ?? "", entity_type: "", action: "", date_from: "", date_to: "" });
+  const [f, setF] = useState({ actor_user_id: sp.get("actor") ?? "", entity_type: "", action: "", request_id: "", date_from: "", date_to: "" });
   const q = usePaged<any>(["audit"], "/audit-logs", f);
   const set = (k: string, v: unknown) => { setF((x) => ({ ...x, [k]: v })); q.setPage(1); };
   const [sel, setSel] = useState<any>(null);
@@ -24,6 +24,7 @@ function Logs() {
         <Select value={f.actor_user_id} onChange={(e) => set("actor_user_id", e.target.value)}><option value="">Semua pengguna</option>{users.data?.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</Select>
         <Select value={f.entity_type} onChange={(e) => set("entity_type", e.target.value)}><option value="">Semua entitas</option>{ENTITIES.map((x) => <option key={x} value={x}>{x}</option>)}</Select>
         <Select value={f.action} onChange={(e) => set("action", e.target.value)}><option value="">Semua aksi</option>{Object.entries(LABELS.action).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
+        <Input placeholder="Request ID" value={f.request_id} onChange={(e) => set("request_id", e.target.value.trim())} />
         <Input type="date" value={f.date_from} onChange={(e) => set("date_from", e.target.value)} aria-label="Dari" />
         <Input type="date" value={f.date_to} onChange={(e) => set("date_to", e.target.value)} aria-label="Sampai" />
       </FilterBar>
@@ -38,7 +39,8 @@ function Logs() {
       <Modal open={!!sel} onClose={() => setSel(null)} title="Detail audit" wide>
         {sel && <>
           <KV items={[["Waktu", fmtDateTime(sel.occurred_at)], ["Pengguna", sel.actor_name ?? "Sistem"], ["Aksi", label("action", sel.action)], ["Entitas", `${sel.entity_type} · ${sel.entity_id ?? "—"}`],
-            ["Alasan", sel.reason ?? "—"], ["Status persetujuan", sel.approval_status ? label("approval", sel.approval_status) : "—"], ["IP", sel.ip_address ?? "—"]]} />
+            ["Alasan", sel.reason ?? "—"], ["Status persetujuan", sel.approval_status ? label("approval", sel.approval_status) : "—"], ["IP", sel.ip_address ?? "—"],
+            ["Request ID", sel.request_id ? <button className="font-mono text-xs text-brand-700 hover:underline" onClick={() => { set("request_id", sel.request_id); setSel(null); }}>{sel.request_id}</button> : "—"]]} />
           <div className="mt-4"><DiffView before={sel.before_json} after={sel.after_json} /></div>
           <p className="mt-4 text-xs text-slate-500">Catatan audit bersifat append-only: basis data menolak perubahan dan penghapusan.</p>
         </>}

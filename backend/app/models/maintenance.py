@@ -8,16 +8,20 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base, Entity
 from app.models.inventory import Asset, Item
 
-TICKET_STATUSES = ("open", "assigned", "in_progress", "on_hold", "resolved", "closed", "cancelled")
+# Blueprint §4.6: Reported, Assigned, In Progress, Waiting for Parts, Resolved, Verified, Closed (+ Cancelled)
+TICKET_STATUSES = ("open", "assigned", "in_progress", "waiting_parts", "resolved", "verified", "closed", "cancelled")
 TICKET_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "open": ("assigned", "cancelled"),
-    "assigned": ("in_progress", "on_hold", "open", "cancelled"),
-    "in_progress": ("on_hold", "resolved"),
-    "on_hold": ("in_progress", "cancelled"),
-    "resolved": ("closed", "in_progress"),
+    "assigned": ("in_progress", "open", "cancelled"),
+    "in_progress": ("waiting_parts", "resolved"),
+    "waiting_parts": ("in_progress", "cancelled"),
+    "resolved": ("verified", "in_progress"),   # verification passes, or is sent back for rework
+    "verified": ("closed",),
     "closed": (),
     "cancelled": (),
 }
+# A ticket stops counting as "open" once the repair has been verified (Blueprint §5.4).
+TICKET_FINISHED = ("verified", "closed", "cancelled")
 WO_STATUSES = ("planned", "in_progress", "completed", "cancelled")
 WO_TYPES = ("corrective", "preventive")
 SEVERITIES = ("low", "medium", "high", "critical")
@@ -46,6 +50,8 @@ class MaintenanceTicket(Base, Entity):
     resolved_at: Mapped[datetime | None] = mapped_column()
     resolution: Mapped[str | None] = mapped_column(Text)
     asset_out_of_service: Mapped[bool] = mapped_column(Boolean, default=False)
+    verified_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    verified_at: Mapped[datetime | None] = mapped_column()
 
     asset: Mapped[Asset | None] = relationship(lazy="joined")
 
