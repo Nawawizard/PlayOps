@@ -81,6 +81,21 @@ def test_adjustment_requires_approval(client, f, setup):
     assert float(client.get(f"/api/v1/inventory/items/{item['id']}", headers=hi).json()["on_hand"]) == 5
 
 
+def test_rejection_requires_note_and_leaves_stock_untouched(client, f, setup):
+    hi, hm = f.headers(setup["inv"]), f.headers(setup["mgr"])
+    item = _item(client, hi, setup["unit"], sku="ADJ2")
+    r = client.post("/api/v1/inventory/transactions", headers=hi, json={
+        "txn_type": "adjustment", "reason": "Salah hitung",
+        "lines": [{"item_id": item["id"], "quantity": 3, "to_location_id": str(setup["l1"].id)}]}).json()
+    req = next(a for a in client.get("/api/v1/approvals?status=pending", headers=hm).json()["items"] if a["entity_id"] == r["id"])
+    no_note = client.post(f"/api/v1/approvals/{req['id']}/decide", headers=hm, json={"approve": False})
+    assert no_note.status_code == 400 and no_note.json()["detail"]["code"] == "note_required"
+    d = client.post(f"/api/v1/approvals/{req['id']}/decide", headers=hm, json={"approve": False, "note": "Tidak ada bukti"})
+    assert d.status_code == 200 and d.json()["status"] == "rejected"
+    assert client.get(f"/api/v1/inventory/transactions/{r['id']}", headers=hi).json()["status"] == "rejected"
+    assert float(client.get(f"/api/v1/inventory/items/{item['id']}", headers=hi).json()["on_hand"]) == 0
+
+
 def test_stock_opname(client, f, setup):
     hi, hm = f.headers(setup["inv"]), f.headers(setup["mgr"])
     item = _item(client, hi, setup["unit"], sku="OPN1")

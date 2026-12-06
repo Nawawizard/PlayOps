@@ -1,0 +1,104 @@
+# Decision Log
+
+Format: konteks → keputusan → konsekuensi. Keputusan baru ditambahkan di bawah; keputusan
+lama tidak dihapus, hanya ditandai *digantikan oleh D-xxx*.
+
+## D-001 — Blueprint docx tidak dapat diunduh
+**Konteks:** master prompt merujuk dokumen blueprint (.docx). Unduhan dari lingkungan
+pengembangan ditolak (HTTP 403 / diblokir).
+**Keputusan:** implementasi mengikuti master prompt v1.1 secara langsung, tanpa menebak isi blueprint.
+**Konsekuensi:** mungkin ada detail blueprint yang belum tercakup. Tindakan lanjut: commit
+blueprint ke `docs/` agar dapat dicocokkan, lalu catat selisihnya sebagai keputusan baru.
+
+## D-002 — Modular monolith, endpoint sinkron
+**Keputusan:** satu aplikasi FastAPI dengan modul per domain dan satu database.
+Endpoint memakai SQLAlchemy sinkron (threadpool).
+**Alasan:** skala 30–50 pengguna; transaksi lintas modul (event ↔ stok ↔ approval) jauh
+lebih sederhana dan aman dalam satu transaksi DB.
+
+## D-003 — Audit trail lewat event ORM + trigger append-only
+**Keputusan:** audit ditulis otomatis pada `after_flush` (dalam transaksi yang sama dengan
+perubahan data), sedangkan trigger PostgreSQL menolak UPDATE, DELETE dan TRUNCATE pada
+`audit_logs` dan `stock_movements`.
+**Konsekuensi:** tidak ada perubahan data tanpa jejak, termasuk dari kode baru, selama
+model ditandai `__audited__`. Koreksi audit tidak mungkin dilakukan; ini disengaja.
+
+## D-004 — Saldo stok hanya lewat posting
+**Keputusan:** `stock_balances` dijaga trigger yang mensyaratkan flag sesi
+`playops.stock_posting`, yang hanya dinyalakan oleh `post_transaction`.
+**Konsekuensi:** tidak ada endpoint atau query yang dapat "mengoreksi" saldo; koreksi
+harus lewat transaksi adjustment yang disetujui.
+
+## D-005 — Token: access JWT di memori, refresh token di localStorage
+**Keputusan:** access token berumur 15 menit disimpan di memori. Refresh token dirotasi
+setiap pemakaian, disimpan hash-nya di DB dan dapat dicabut.
+**Trade-off:** localStorage rentan jika terjadi XSS. Mitigasinya: React melakukan escaping,
+tidak ada `dangerouslySetInnerHTML`, ada header keamanan di nginx, refresh token berumur
+pendek dan rotasi mendeteksi penggunaan ulang. Alternatif cookie httpOnly dapat dipilih
+jika frontend dan API berada di domain yang sama.
+
+## D-006 — Permission sebagai kode, pemetaan role sebagai data
+**Keputusan:** katalog permission didefinisikan di kode (karena backend memeriksanya),
+sedangkan role, cakupan data dan pemetaan permission dikelola dari UI.
+**Konsekuensi:** permission baru memerlukan rilis; role baru tidak. Role Manager selalu
+penuh agar tidak terjadi lock-out.
+
+## D-007 — Hub WebSocket in-process
+**Keputusan:** notifikasi real-time memakai hub di memori proses API.
+**Konsekuensi:** cukup untuk satu instance API (skala saat ini). Jika API diskalakan
+horizontal, hub harus diganti pub/sub (misalnya PostgreSQL LISTEN/NOTIFY atau Redis).
+Notifikasi tetap tersimpan di DB sehingga tidak ada yang hilang.
+
+## D-008 — Event terlihat oleh semua pemegang `event.read`
+**Konteks:** event adalah kegiatan perusahaan yang melibatkan lintas departemen dan zona.
+**Keputusan:** daftar event tidak difilter per cakupan data. Mengubah event tetap
+memerlukan `event.manage` dan cakupan atau keanggotaan yang sesuai.
+
+## D-009 — Selisih stock opname dihitung saat approval
+**Keputusan:** jumlah sistem dan selisih dihitung ulang pada saat approval, bukan saat
+penghitungan.
+**Alasan:** transaksi yang terjadi di antara penghitungan dan approval tidak boleh
+menimbulkan koreksi ganda.
+
+## D-010 — Status kustom hanya untuk tugas
+**Keputusan:** Pengaturan dapat menambah status untuk modul tugas. Event, tiket
+maintenance, work order dan laporan operasional memakai workflow tetap; nama dan warna
+statusnya tetap dapat diubah.
+**Alasan:** status modul lain menggerakkan aturan bisnis (readiness, posting stok, status
+aset), sehingga status bebas akan mematahkan aturan tersebut.
+
+## D-011 — mypy dengan `strict_optional = false`
+**Keputusan:** mypy dijalankan di CI dengan baseline pragmatis. Narrowing Optional dijaga
+oleh pemeriksaan runtime dan test integrasi.
+**Tindak lanjut:** aktifkan `strict_optional` bertahap per modul.
+
+## D-012 — Migrasi tidak dijalankan saat container start
+**Keputusan:** migrasi dijalankan oleh `deploy.sh` setelah backup terverifikasi, bukan di
+entrypoint container.
+**Alasan:** mencegah migrasi berjalan paralel atau tanpa backup, terutama saat restart
+otomatis atau saat beberapa replika berjalan.
+
+## D-013 — Password sementara ditegakkan di backend
+**Konteks:** awalnya kewajiban ganti password hanya dicek di UI, sehingga API tetap dapat
+dipakai dengan password sementara.
+**Keputusan:** `get_current_user` menolak (403 `password_change_required`) semua endpoint
+selain `auth/me`, `auth/change-password` dan `auth/logout` sampai password diganti.
+
+## D-014 — Penolakan approval wajib bercatatan
+**Keputusan:** backend menolak keputusan "tolak" tanpa catatan (400 `note_required`), agar
+alasan penolakan selalu tercatat di audit trail.
+
+## D-015 — Deployment berbasis image + SSH, database terkelola
+**Keputusan:** image dibangun di GitHub Actions dan disimpan di GHCR, lalu di-deploy ke
+server via SSH dengan Docker Compose. PostgreSQL memakai layanan terkelola dan lampiran
+disimpan di storage S3-compatible. Production hanya dipromosikan dari tag yang sudah
+lolos di staging, melalui environment yang dilindungi reviewer.
+**Catatan:** penyedia cloud belum dipilih. Pipeline sengaja generik (cukup host Docker
+dengan akses SSH) agar dapat dipindah ke penyedia mana pun.
+
+## D-016 — Branch kerja
+**Konteks:** strategi yang diminta adalah `main`, `develop` dan `feature/*`. Sesi
+pengembangan ini hanya diizinkan mendorong ke `claude/keen-hypatia-rolpij`.
+**Keputusan:** seluruh pekerjaan ada di branch tersebut. Pembuatan `develop` dan
+perlindungan branch (`main`/`develop`) diserahkan ke pemilik repository. Workflow CI
+sudah dikonfigurasi untuk branch-branch tersebut.

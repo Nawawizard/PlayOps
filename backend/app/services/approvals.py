@@ -47,6 +47,8 @@ def decide(db: Session, req: ApprovalRequest, approve: bool, note: str | None, a
     actor = get_context().user_id
     if not allow_self and actor is not None and actor == req.requested_by:
         raise bad_request("Tidak dapat menyetujui permintaan sendiri", "self_approval")
+    if not approve and not (note and note.strip()):
+        raise bad_request("Catatan wajib diisi saat menolak", "note_required")
     on_approve, on_reject = HANDLERS[req.request_type]
     (on_approve if approve else on_reject)(db, req)
     req.status = "approved" if approve else "rejected"
